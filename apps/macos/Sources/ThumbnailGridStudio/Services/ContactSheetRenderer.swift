@@ -33,13 +33,13 @@ struct ContactSheetRenderOptions {
 enum ContactSheetRenderer {
     private static let metadataLeftColumnWidth: CGFloat = 280
     private static let placeholderBackgroundDarkImage: NSImage? = {
-        guard let url = Bundle.module.url(forResource: "prev_background_dark", withExtension: "png") else {
+        guard let url = AppResourceBundle.bundle.url(forResource: "prev_background_dark", withExtension: "png") else {
             return nil
         }
         return NSImage(contentsOf: url)
     }()
     private static let placeholderBackgroundLightImage: NSImage? = {
-        guard let url = Bundle.module.url(forResource: "prev_background_light", withExtension: "png") else {
+        guard let url = AppResourceBundle.bundle.url(forResource: "prev_background_light", withExtension: "png") else {
             return nil
         }
         return NSImage(contentsOf: url)

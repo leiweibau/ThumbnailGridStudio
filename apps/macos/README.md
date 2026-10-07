@@ -45,6 +45,7 @@ Detailed CLI documentation:
 - `Resources/Info.plist`: bundle metadata for the packaged app
 - `Scripts/build-ffmpeg.sh`: builds bundled `ffmpeg` and `ffprobe` binaries from a pinned official FFmpeg revision
 - `Scripts/package-app.sh`: builds the native `.app` bundle
+- `Scripts/package-notarized-app.sh`: signs, notarizes, staples, and validates a distribution build
 - `icon.png`: source image for the app icon
 
 ## Build the App Bundle
@@ -58,12 +59,50 @@ After that, the native macOS app will be available at `dist/Thumbnail Grid Studi
 
 The packaging step also creates `dist/ThumbnailGridStudio-<version>-macOS-universal.zip`.
 
+## Signed and Notarized Distribution Build
+
+The distribution script requires a valid `Developer ID Application` certificate
+with its private key in the login keychain. Verify that macOS can use it:
+
+```bash
+security find-identity -v -p codesigning
+```
+
+Store notarization credentials once. Omitting `--password` keeps the
+app-specific password out of shell history and opens a secure prompt:
+
+```bash
+xcrun notarytool store-credentials ThumbnailGridStudio \
+  --apple-id "developer@example.com" \
+  --team-id "TEAMID"
+```
+
+Then build, sign, notarize, staple, and validate the app:
+
+```bash
+NOTARY_PROFILE=ThumbnailGridStudio bash Scripts/package-notarized-app.sh
+```
+
+If the keychain contains more than one Developer ID identity, select one
+explicitly:
+
+```bash
+SIGNING_IDENTITY="Developer ID Application: Name (TEAMID)" \
+NOTARY_PROFILE=ThumbnailGridStudio \
+bash Scripts/package-notarized-app.sh
+```
+
+The script signs the bundled FFmpeg tools and CLI before signing the outer app,
+enables the hardened runtime, requests secure timestamps, submits the ZIP with
+`notarytool`, staples the accepted ticket, and checks the result with
+`codesign`, `stapler`, and Gatekeeper.
+
 ## Reproducible Build Notes
 
 - `Scripts/build-ffmpeg.sh` is pinned to FFmpeg revision `30a811cc7d878184646e35fb94e72c5b964d575e`.
 - The macOS shell scripts are tracked with LF line endings via Git attributes. Keep those files on LF to avoid `pipefail` shell errors.
 
-## Running an Unnotarized Build
+## Running a Local Unsigned Build
 
 If macOS blocks the app because it is not notarized, use one of these methods:
 

@@ -16,7 +16,6 @@ RESOURCES_DIR="$CONTENTS_DIR/Resources"
 TOOLS_DIR="$RESOURCES_DIR/Tools"
 SWIFTPM_BUNDLE_NAME="${EXECUTABLE_NAME}_${EXECUTABLE_NAME}.bundle"
 SWIFTPM_BUNDLE_SOURCE="$ARM_BUILD_DIR/$SWIFTPM_BUNDLE_NAME"
-SWIFTPM_BUNDLE_APP_DEST="$APP_DIR/$SWIFTPM_BUNDLE_NAME"
 FFMPEG_X86_DIR="$ROOT_DIR/.cache/ffmpeg-install/x86_64/bin"
 FFMPEG_ARM_DIR="$ROOT_DIR/.cache/ffmpeg-install/arm64/bin"
 ICON_SOURCE="$ROOT_DIR/icon.png"
@@ -86,7 +85,8 @@ if [ -f "$ICON_OUTPUT" ]; then
   cp "$ICON_OUTPUT" "$RESOURCES_DIR/AppIcon.icns"
 fi
 if [ -d "$SWIFTPM_BUNDLE_SOURCE" ]; then
-  cp -R "$SWIFTPM_BUNDLE_SOURCE" "$SWIFTPM_BUNDLE_APP_DEST"
+  ditto "$SWIFTPM_BUNDLE_SOURCE" "$RESOURCES_DIR"
+  rm -f "$RESOURCES_DIR/Info.plist"
 fi
 for tool in ffmpeg ffprobe; do
   if [ -f "$FFMPEG_X86_DIR/$tool" ]; then

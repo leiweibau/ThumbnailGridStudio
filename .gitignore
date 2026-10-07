@@ -11,5 +11,8 @@ apps/windows/.nuget/
 apps/macos/Resources/AppIcon.icns
 apps/macos/Resources/AppIconSource.png
 
+/fehlerhafte Button mit Text.png
+/fehlerhafte Button ohne Text.png
+
 *.swp
 *.tmp

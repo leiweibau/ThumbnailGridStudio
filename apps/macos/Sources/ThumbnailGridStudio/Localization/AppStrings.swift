@@ -100,11 +100,11 @@ enum AppStrings {
     }
 
     private static func text(_ key: String) -> String {
-        Bundle.module.localizedString(forKey: key, value: nil, table: "Localizable")
+        AppResourceBundle.bundle.localizedString(forKey: key, value: nil, table: "Localizable")
     }
 
     private static func text(_ key: String, defaultValue: String) -> String {
-        let localized = Bundle.module.localizedString(forKey: key, value: nil, table: "Localizable")
+        let localized = AppResourceBundle.bundle.localizedString(forKey: key, value: nil, table: "Localizable")
         return localized == key ? defaultValue : localized
     }
 
