@@ -2,6 +2,11 @@
 
 The project ships with a native command-line tool: `thumbnail-grid-studio-cli`.
 
+The CLI uses `LC_ALL`, `LC_MESSAGES` or `LANG` in that order, then the
+macOS language preferences. Unsupported languages fall back to English.
+For example, `LC_ALL=zh_CN.UTF-8 thumbnail-grid-studio-cli --help` displays
+help in Simplified Chinese.
+
 ## Quick Start
 
 ```bash

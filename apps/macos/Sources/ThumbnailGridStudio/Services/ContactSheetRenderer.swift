@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import ThumbnailGridStudioLocalization
 
 struct ContactSheetMetadataVisibility {
     let showFileName: Bool
@@ -74,6 +75,10 @@ enum ContactSheetRenderer {
             height: verticalPadding * 2 + headerHeight + gridHeight
         )
 
+        let bounds = CGRect(origin: .zero, size: canvasSize)
+        let localization = Localization.app
+        let direction = ContactSheetDirection(isRightToLeft: localization.isRightToLeft)
+        let paragraphStyle = direction.textStyle()
         let image = NSImage(size: canvasSize)
         image.lockFocus()
 
@@ -86,31 +91,38 @@ enum ContactSheetRenderer {
 
         let titleAttributes: [NSAttributedString.Key: Any] = [
             .font: NSFont.systemFont(ofSize: options.fileNameFontSize, weight: .semibold),
-            .foregroundColor: titleColor
+            .foregroundColor: titleColor,
+            .paragraphStyle: paragraphStyle
         ]
         let durationAttributes: [NSAttributedString.Key: Any] = [
             .font: NSFont.systemFont(ofSize: options.durationFontSize, weight: .medium),
-            .foregroundColor: secondaryColor
+            .foregroundColor: secondaryColor,
+            .paragraphStyle: paragraphStyle
         ]
         let fileSizeAttributes: [NSAttributedString.Key: Any] = [
             .font: NSFont.systemFont(ofSize: options.fileSizeFontSize, weight: .medium),
-            .foregroundColor: secondaryColor
+            .foregroundColor: secondaryColor,
+            .paragraphStyle: paragraphStyle
         ]
         let resolutionAttributes: [NSAttributedString.Key: Any] = [
             .font: NSFont.systemFont(ofSize: options.resolutionFontSize, weight: .medium),
-            .foregroundColor: secondaryColor
+            .foregroundColor: secondaryColor,
+            .paragraphStyle: paragraphStyle
         ]
         let bitrateAttributes: [NSAttributedString.Key: Any] = [
             .font: NSFont.systemFont(ofSize: options.bitrateFontSize, weight: .medium),
-            .foregroundColor: secondaryColor
+            .foregroundColor: secondaryColor,
+            .paragraphStyle: paragraphStyle
         ]
         let videoCodecAttributes: [NSAttributedString.Key: Any] = [
             .font: NSFont.systemFont(ofSize: options.videoCodecFontSize, weight: .medium),
-            .foregroundColor: secondaryColor
+            .foregroundColor: secondaryColor,
+            .paragraphStyle: paragraphStyle
         ]
         let audioCodecAttributes: [NSAttributedString.Key: Any] = [
             .font: NSFont.systemFont(ofSize: options.audioCodecFontSize, weight: .medium),
-            .foregroundColor: secondaryColor
+            .foregroundColor: secondaryColor,
+            .paragraphStyle: paragraphStyle
         ]
 
         let labelDuration = AppStrings.metadataLabelDuration
@@ -135,12 +147,13 @@ enum ContactSheetRenderer {
             currentY -= lineHeight + 6
         }
 
-        let topLeftText = options.metadataVisibility.showDuration ? "\(labelDuration): \(durationText)" : nil
-        let topRightText = options.metadataVisibility.showFileSize ? "\(labelSize): \(fileSizeText)" : nil
-        let bottomLeftText = options.metadataVisibility.showResolution ? "\(labelResolution): \(resolutionText)" : nil
-        let bottomRightText = options.metadataVisibility.showBitrate ? "\(labelBitrate): \(bitrateText)" : nil
-        let metadataColumnGap: CGFloat = 50
-        let leftMetadataColumnWidth = max(
+        let topLeftText = options.metadataVisibility.showDuration ? localization.label(labelDuration, value: durationText) : nil
+        let topRightText = options.metadataVisibility.showFileSize ? localization.label(labelSize, value: fileSizeText) : nil
+        let bottomLeftText = options.metadataVisibility.showResolution ? localization.label(labelResolution, value: resolutionText) : nil
+        let bottomRightText = options.metadataVisibility.showBitrate ? localization.label(labelBitrate, value: bitrateText) : nil
+        let contentWidth = canvasSize.width - horizontalPadding * 2
+        let metadataColumnGap = min(50, contentWidth * 0.1)
+        let preferredLeadingWidth = max(
             metadataLeftColumnWidth,
             resolutionMetadataMinimumWidth(
                 label: labelResolution,
@@ -148,6 +161,7 @@ enum ContactSheetRenderer {
                 minimumValueCharacterCount: 14
             )
         )
+        let leftMetadataColumnWidth = min(preferredLeadingWidth, contentWidth * 0.65)
         let sharedRightColumnXOffset = sharedRightColumnOffset(
             leftColumnWidth: leftMetadataColumnWidth,
             gap: metadataColumnGap
@@ -161,23 +175,24 @@ enum ContactSheetRenderer {
             rightColumnXOffset: sharedRightColumnXOffset
         )
         if let leftLine = topMetadataLine.leftLine {
-            leftLine.draw(
-                in: NSRect(
+            direction.fittedText(leftLine, width: leftMetadataColumnWidth).draw(
+                in: direction.position(NSRect(
                     x: horizontalPadding,
                     y: currentY - topMetadataLine.lineHeight,
                     width: leftMetadataColumnWidth,
                     height: topMetadataLine.lineHeight
-                )
+                ), in: bounds)
             )
         }
         if let rightLine = topMetadataLine.rightLine {
-            rightLine.draw(
-                in: NSRect(
+            let trailingWidth = contentWidth - topMetadataLine.rightColumnXOffset
+            direction.fittedText(rightLine, width: trailingWidth).draw(
+                in: direction.position(NSRect(
                     x: horizontalPadding + topMetadataLine.rightColumnXOffset,
                     y: currentY - topMetadataLine.lineHeight,
-                    width: canvasSize.width - horizontalPadding * 2 - topMetadataLine.rightColumnXOffset,
+                    width: trailingWidth,
                     height: topMetadataLine.lineHeight
-                )
+                ), in: bounds)
             )
         }
         if topMetadataLine.hasContent {
@@ -192,23 +207,24 @@ enum ContactSheetRenderer {
             rightColumnXOffset: sharedRightColumnXOffset
         )
         if let leftLine = bottomMetadataLine.leftLine {
-            leftLine.draw(
-                in: NSRect(
+            direction.fittedText(leftLine, width: leftMetadataColumnWidth).draw(
+                in: direction.position(NSRect(
                     x: horizontalPadding,
                     y: currentY - bottomMetadataLine.lineHeight,
                     width: leftMetadataColumnWidth,
                     height: bottomMetadataLine.lineHeight
-                )
+                ), in: bounds)
             )
         }
         if let rightLine = bottomMetadataLine.rightLine {
-            rightLine.draw(
-                in: NSRect(
+            let trailingWidth = contentWidth - bottomMetadataLine.rightColumnXOffset
+            direction.fittedText(rightLine, width: trailingWidth).draw(
+                in: direction.position(NSRect(
                     x: horizontalPadding + bottomMetadataLine.rightColumnXOffset,
                     y: currentY - bottomMetadataLine.lineHeight,
-                    width: canvasSize.width - horizontalPadding * 2 - bottomMetadataLine.rightColumnXOffset,
+                    width: trailingWidth,
                     height: bottomMetadataLine.lineHeight
-                )
+                ), in: bounds)
             )
         }
         if bottomMetadataLine.hasContent {
@@ -218,7 +234,7 @@ enum ContactSheetRenderer {
         if options.metadataVisibility.showVideoCodec {
             let lineHeight = lineHeight(for: videoCodecAttributes)
             let value = videoCodecText.isEmpty ? unknownValue : videoCodecText
-            let line = "\(labelVideo): \(value)"
+            let line = localization.label(labelVideo, value: value)
             line.draw(
                 in: NSRect(x: horizontalPadding, y: currentY - lineHeight, width: canvasSize.width - horizontalPadding * 2, height: lineHeight),
                 withAttributes: videoCodecAttributes
@@ -230,7 +246,7 @@ enum ContactSheetRenderer {
             let codecs = audioCodecTexts.isEmpty ? [unknownValue] : audioCodecTexts
             let lineHeight = lineHeight(for: audioCodecAttributes)
             for codec in codecs {
-                let line = "\(labelAudio): \(codec)"
+                let line = localization.label(labelAudio, value: codec)
                 line.draw(
                     in: NSRect(x: horizontalPadding, y: currentY - lineHeight, width: canvasSize.width - horizontalPadding * 2, height: lineHeight),
                     withAttributes: audioCodecAttributes
@@ -244,7 +260,7 @@ enum ContactSheetRenderer {
                 let index = row * options.columns + column
                 let x = horizontalPadding + CGFloat(column) * (options.thumbnailSize.width + options.spacing)
                 let y = verticalPadding + CGFloat(options.rows - 1 - row) * (options.thumbnailSize.height + options.spacing)
-                let frame = NSRect(origin: CGPoint(x: x, y: y), size: options.thumbnailSize)
+                let frame = direction.position(NSRect(origin: CGPoint(x: x, y: y), size: options.thumbnailSize), in: bounds)
 
                 let placeholder = NSBezierPath(roundedRect: frame, xRadius: 10, yRadius: 10)
                 NSColor.white.withAlphaComponent(0.08).setFill()
@@ -255,7 +271,8 @@ enum ContactSheetRenderer {
                     thumbnails[index],
                     in: frame,
                     timestampFontSize: options.timestampFontSize,
-                    showTimestamp: options.metadataVisibility.showTimestamp
+                    showTimestamp: options.metadataVisibility.showTimestamp,
+                    direction: direction
                 )
             }
         }
@@ -299,7 +316,8 @@ enum ContactSheetRenderer {
         _ thumbnail: ThumbnailFrame,
         in frame: NSRect,
         timestampFontSize: CGFloat,
-        showTimestamp: Bool
+        showTimestamp: Bool,
+        direction: ContactSheetDirection
     ) {
         let image = thumbnail.image
         let sourceSize = image.size
@@ -319,23 +337,23 @@ enum ContactSheetRenderer {
         clipPath.addClip()
         image.draw(in: drawRect)
         if showTimestamp {
-            drawTimestamp(timestampText(for: thumbnail.timestamp), in: frame, fontSize: timestampFontSize)
+            drawTimestamp(timestampText(for: thumbnail.timestamp), in: frame, fontSize: timestampFontSize, direction: direction)
         }
         NSGraphicsContext.restoreGraphicsState()
     }
 
-    private static func drawTimestamp(_ text: String, in frame: NSRect, fontSize: CGFloat) {
+    private static func drawTimestamp(_ text: String, in frame: NSRect, fontSize: CGFloat, direction: ContactSheetDirection) {
         let attributes: [NSAttributedString.Key: Any] = [
             .font: NSFont.monospacedDigitSystemFont(ofSize: fontSize, weight: .semibold),
             .foregroundColor: NSColor.white
         ]
         let textSize = text.size(withAttributes: attributes)
-        let badgeRect = NSRect(
+        let badgeRect = direction.position(NSRect(
             x: frame.maxX - textSize.width - 18,
             y: frame.minY + 10,
             width: textSize.width + 12,
             height: textSize.height + 6
-        )
+        ), in: frame)
 
         NSColor.black.withAlphaComponent(0.6).setFill()
         NSBezierPath(roundedRect: badgeRect, xRadius: 7, yRadius: 7).fill()
@@ -428,7 +446,7 @@ enum ContactSheetRenderer {
         minimumValueCharacterCount: Int
     ) -> CGFloat {
         let placeholder = String(repeating: "8", count: max(minimumValueCharacterCount, 0))
-        let sample = "\(label): \(placeholder)"
+        let sample = Localization.app.label(label, value: placeholder)
         return ceil((sample as NSString).size(withAttributes: attributes).width)
     }
 

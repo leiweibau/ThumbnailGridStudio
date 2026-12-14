@@ -961,7 +961,7 @@ final class AppViewModel: ObservableObject {
             throw NSError(
                 domain: "ThumbnailGridStudio.Export",
                 code: CocoaError.fileWriteFileExists.rawValue,
-                userInfo: [NSLocalizedDescriptionKey: "Export aborted: \(url.lastPathComponent) already exists."]
+                userInfo: [NSLocalizedDescriptionKey: AppStrings.exportAlreadyExists(url.lastPathComponent)]
             )
         }
     }
@@ -991,9 +991,7 @@ final class AppViewModel: ObservableObject {
     }
 
     nonisolated private static func formatBitrate(_ bitrateBitsPerSecond: Int64) -> String {
-        guard bitrateBitsPerSecond > 0 else { return AppStrings.metadataUnknownValue }
-        let kbps = Double(bitrateBitsPerSecond) / 1000
-        return kbps >= 1000 ? String(format: "%.2f Mbps", kbps / 1000) : String(format: "%.0f kbps", kbps)
+        return AppStrings.bitrate(bitrateBitsPerSecond)
     }
 
     nonisolated private static func formatCodec(_ codec: String) -> String {

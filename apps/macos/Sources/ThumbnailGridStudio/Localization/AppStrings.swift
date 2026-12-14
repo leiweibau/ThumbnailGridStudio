@@ -1,4 +1,5 @@
 import Foundation
+import ThumbnailGridStudioLocalization
 
 enum AppStrings {
     static var exportJPEG: String { text("export.jpeg") }
@@ -18,6 +19,9 @@ enum AppStrings {
         formatted("error.file", fileName, message)
     }
     static var noExtension: String { text("error.no_extension") }
+    static func exportAlreadyExists(_ name: String) -> String {
+        formatted("error.export_exists", name)
+    }
     static func unsupportedImportSummary(_ details: String) -> String {
         formatted("error.unsupported_import_summary", details)
     }
@@ -68,6 +72,12 @@ enum AppStrings {
     static var metadataLabelVideo: String { text("metadata.label.video", defaultValue: "Video") }
     static var metadataLabelAudio: String { text("metadata.label.audio", defaultValue: "Audio") }
     static var metadataUnknownValue: String { text("metadata.unknown_value", defaultValue: "unknown") }
+    static func bitrate(_ bitsPerSecond: Int64) -> String {
+        Localization.app.bitrate(bitsPerSecond)
+    }
+    static func toolMissing(_ name: String) -> String {
+        formatted("cli.error.tool_missing", name)
+    }
 
     static var sidebarVideos: String { text("sidebar.videos") }
     static var importingVideos: String { text("sidebar.importing") }
@@ -100,11 +110,11 @@ enum AppStrings {
     }
 
     private static func text(_ key: String) -> String {
-        AppResourceBundle.bundle.localizedString(forKey: key, value: nil, table: "Localizable")
+        Localization.app.text(key)
     }
 
     private static func text(_ key: String, defaultValue: String) -> String {
-        let localized = AppResourceBundle.bundle.localizedString(forKey: key, value: nil, table: "Localizable")
+        let localized = text(key)
         return localized == key ? defaultValue : localized
     }
 

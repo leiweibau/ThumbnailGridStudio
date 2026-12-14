@@ -526,7 +526,7 @@ enum VideoProcessingService {
             domain: "ThumbnailGridStudio.FFmpeg",
             code: 127,
             userInfo: [
-                NSLocalizedDescriptionKey: "\(toolName) not found"
+                NSLocalizedDescriptionKey: AppStrings.toolMissing(toolName)
             ]
         )
     }
@@ -570,8 +570,7 @@ enum VideoProcessingService {
 
     private static func formatCompactBitrate(_ bitrateBitsPerSecond: Int64) -> String {
         guard bitrateBitsPerSecond > 0 else { return "" }
-        let kbps = Double(bitrateBitsPerSecond) / 1000
-        return kbps >= 1000 ? String(format: "%.2f Mbps", kbps / 1000) : String(format: "%.0f kbps", kbps)
+        return AppStrings.bitrate(bitrateBitsPerSecond)
     }
 
     private static func formatAudioCodecEntry(codec: String?, language: String?, bitrateBitsPerSecond: Int64) -> String {

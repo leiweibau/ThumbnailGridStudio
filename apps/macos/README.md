@@ -41,7 +41,8 @@ Detailed CLI documentation:
 ## Project Structure
 
 - `Sources/ThumbnailGridStudio`: SwiftUI app, view models, renderer, and services
-- `Sources/ThumbnailGridStudio/Resources`: localized `Localizable.strings` and preview placeholder artwork
+- `Sources/ThumbnailGridStudio/Resources`: preview placeholder artwork
+- `Sources/ThumbnailGridStudioLocalization/Resources`: shared GUI and CLI translations
 - `Resources/Info.plist`: bundle metadata for the packaged app
 - `Scripts/build-ffmpeg.sh`: builds bundled `ffmpeg` and `ffprobe` binaries from a pinned official FFmpeg revision
 - `Scripts/package-app.sh`: builds the native `.app` bundle

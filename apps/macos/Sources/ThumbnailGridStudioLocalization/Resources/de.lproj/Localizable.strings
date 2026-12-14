@@ -1,6 +1,39 @@
 "export.jpeg" = "JPEG";
 "export.png" = "PNG";
 
+"common.label_value" = "%1$@: %2$@";
+"error.export_exists" = "Export abgebrochen: %1$@ ist bereits vorhanden.";
+"settings.columns_label" = "Spalten";
+"settings.rows_label" = "Zeilen";
+"metadata.megabits" = "%.2f Mbit/s";
+"metadata.kilobits" = "%.0f kbit/s";
+"cli.help.usage" = "Aufruf:";
+"cli.help.options" = "Optionen:";
+"cli.help.help" = "Hilfe anzeigen";
+"cli.help.input" = "Eingabevideo (mehrfach angebbar)";
+"cli.help.output" = "Ausgabeordner (erforderlich)";
+"cli.help.defaults" = "Optionale Einstellungen werden aus der App übernommen. Breite, Höhe und Abstand werden in Pixeln angegeben.";
+"cli.help_hint" = "Hilfe mit --help anzeigen.";
+"cli.processing" = "Wird verarbeitet: %1$@";
+"cli.rendered" = "Exportiert: %1$@";
+"cli.error.required" = "Erforderliche Option fehlt: %1$@.";
+"cli.error.missing_file" = "Eingabedatei nicht gefunden: %1$@";
+"cli.error.unknown_option" = "Unbekannte Option: %1$@.";
+"cli.error.missing_value" = "Wert für %1$@ fehlt.";
+"cli.error.invalid_value" = "Ungültiger Wert für %1$@: %2$@. %3$@";
+"cli.expected.format" = "Verwende jpg oder png.";
+"cli.expected.boolean" = "Verwende true/false, 1/0, yes/no oder on/off.";
+"cli.expected.positive_integer" = "Gib eine ganze Zahl größer als 0 ein.";
+"cli.expected.nonnegative_integer" = "Gib eine ganze Zahl ab 0 ein.";
+"cli.expected.positive_number" = "Gib eine Zahl größer als 0 ein.";
+"cli.expected.hex" = "Gib einen sechsstelligen Hex-Farbwert ein, zum Beispiel 1F2126.";
+"cli.error.probe" = "ffprobe ist bei %1$@ fehlgeschlagen: %2$@";
+"cli.error.encode" = "Das Ausgabebild konnte nicht kodiert werden.";
+"cli.error.image_format" = "Die %1$@-Bilddaten konnten nicht erstellt werden.";
+"cli.error.timeout" = "Zeitlimit nach %1$d s überschritten: %2$@.";
+"cli.error.command_failed" = "Befehl fehlgeschlagen (%1$@), Rückgabecode %2$d.";
+"cli.error.tool_missing" = "%1$@ wurde nicht gefunden. Erstelle die mitgelieferten Werkzeuge mit Scripts/build-ffmpeg.sh.";
+
 "status.ready" = "Bereit";
 "status.generating" = "Erzeuge Vorschau";
 "status.preview_ready" = "Vorschau fertig";
@@ -42,14 +75,14 @@
 "settings.duration_font_size" = "Spielzeit";
 "settings.file_size_font_size" = "Dateigröße";
 "settings.resolution_font_size" = "Auflösung";
-"settings.timestamp_font_size" = "Timestamp";
+"settings.timestamp_font_size" = "Zeitstempel";
 "settings.pixel_placeholder" = "Standard: %d";
 "settings.auto" = "auto";
 "settings.show_file_name" = "Dateiname";
 "settings.show_duration" = "Spielzeit";
 "settings.show_file_size" = "Dateigröße";
 "settings.show_resolution" = "Auflösung";
-"settings.show_timestamp" = "Timestamp";
+"settings.show_timestamp" = "Zeitstempel";
 "settings.show_bitrate" = "Bitrate";
 "settings.show_video_codec" = "Video-Codec";
 "settings.show_audio_codec" = "Audio-Codec";
@@ -76,8 +109,8 @@
 
 "update.available_title" = "Update verfügbar";
 "update.available_message" = "Aktuelle Version: %1$@\nNeue Version: %2$@";
-"update.release_notes_title" = "Release Notes";
-"update.no_release_notes" = "Keine Release Notes verfügbar.";
+"update.release_notes_title" = "Versionshinweise";
+"update.no_release_notes" = "Keine Versionshinweise verfügbar.";
 "update.open_release_page" = "Release öffnen";
 "update.later" = "Später";
 "update.up_to_date_title" = "Kein Update verfügbar";

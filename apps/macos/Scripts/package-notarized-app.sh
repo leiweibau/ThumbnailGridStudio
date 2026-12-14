@@ -4,8 +4,9 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 APP_BUNDLE_NAME="Thumbnail Grid Studio"
 APP_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$ROOT_DIR/Resources/Info.plist")"
-APP_DIR="$ROOT_DIR/dist/$APP_BUNDLE_NAME.app"
-ZIP_PATH="$ROOT_DIR/dist/ThumbnailGridStudio-$APP_VERSION-macOS-universal.zip"
+DIST_DIR="${TGS_DIST_DIR:-$ROOT_DIR/dist}"
+APP_DIR="$DIST_DIR/$APP_BUNDLE_NAME.app"
+ZIP_PATH="$DIST_DIR/ThumbnailGridStudio-$APP_VERSION-macOS-universal.zip"
 NOTARY_PROFILE="${NOTARY_PROFILE:-ThumbnailGridStudio}"
 SIGNING_IDENTITY="${SIGNING_IDENTITY:-}"
 

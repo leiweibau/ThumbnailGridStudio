@@ -2,20 +2,19 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-X86_BUILD_DIR="$ROOT_DIR/.build/x86_64-apple-macosx/release"
-ARM_BUILD_DIR="$ROOT_DIR/.build/arm64-apple-macosx/release"
 EXECUTABLE_NAME="ThumbnailGridStudio"
 CLI_EXECUTABLE_NAME="thumbnail-grid-studio-cli"
 APP_BUNDLE_NAME="Thumbnail Grid Studio"
 APP_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$ROOT_DIR/Resources/Info.plist")"
-APP_DIR="$ROOT_DIR/dist/$APP_BUNDLE_NAME.app"
-ZIP_PATH="$ROOT_DIR/dist/ThumbnailGridStudio-$APP_VERSION-macOS-universal.zip"
+DIST_DIR="${TGS_DIST_DIR:-$ROOT_DIR/dist}"
+APP_DIR="$DIST_DIR/$APP_BUNDLE_NAME.app"
+ZIP_PATH="$DIST_DIR/ThumbnailGridStudio-$APP_VERSION-macOS-universal.zip"
 CONTENTS_DIR="$APP_DIR/Contents"
 MACOS_DIR="$CONTENTS_DIR/MacOS"
 RESOURCES_DIR="$CONTENTS_DIR/Resources"
 TOOLS_DIR="$RESOURCES_DIR/Tools"
 SWIFTPM_BUNDLE_NAME="${EXECUTABLE_NAME}_${EXECUTABLE_NAME}.bundle"
-SWIFTPM_BUNDLE_SOURCE="$ARM_BUILD_DIR/$SWIFTPM_BUNDLE_NAME"
+LOCALIZATION_BUNDLE_NAME="${EXECUTABLE_NAME}_ThumbnailGridStudioLocalization.bundle"
 FFMPEG_X86_DIR="$ROOT_DIR/.cache/ffmpeg-install/x86_64/bin"
 FFMPEG_ARM_DIR="$ROOT_DIR/.cache/ffmpeg-install/arm64/bin"
 ICON_SOURCE="$ROOT_DIR/icon.png"
@@ -42,8 +41,28 @@ require_bundled_tool "$FFMPEG_ARM_DIR/ffprobe"
 mkdir -p "$SWIFTPM_MODULE_CACHE_DIR" "$CLANG_MODULE_CACHE_DIR"
 
 cd "$ROOT_DIR"
-env SWIFTPM_MODULECACHE_OVERRIDE="$SWIFTPM_MODULE_CACHE_DIR" CLANG_MODULE_CACHE_PATH="$CLANG_MODULE_CACHE_DIR" swift build -c release --arch x86_64
-env SWIFTPM_MODULECACHE_OVERRIDE="$SWIFTPM_MODULE_CACHE_DIR" CLANG_MODULE_CACHE_PATH="$CLANG_MODULE_CACHE_DIR" swift build -c release --arch arm64
+export SWIFTPM_MODULECACHE_OVERRIDE="$SWIFTPM_MODULE_CACHE_DIR"
+export CLANG_MODULE_CACHE_PATH="$CLANG_MODULE_CACHE_DIR"
+
+build_release() {
+  local arch="$1"
+  local scratch="$ROOT_DIR/.build/package-$arch"
+  swift build -c release --arch "$arch" --scratch-path "$scratch" >&2 || return
+  swift build -c release --arch "$arch" --scratch-path "$scratch" --show-bin-path
+}
+
+X86_BUILD_DIR="$(build_release x86_64)"
+ARM_BUILD_DIR="$(build_release arm64)"
+
+copy_swiftpm_resources() {
+  local source="$ARM_BUILD_DIR/$1"
+  if [ -d "$source/Contents/Resources" ]; then
+    ditto "$source/Contents/Resources" "$RESOURCES_DIR"
+  else
+    ditto "$source" "$RESOURCES_DIR"
+    rm -f "$RESOURCES_DIR/Info.plist"
+  fi
+}
 
 if [ -f "$ICON_SOURCE" ]; then
   swift "$ROOT_DIR/Scripts/prepare-icon.swift" "$ICON_SOURCE" "$ICON_PREPARED"
@@ -84,10 +103,8 @@ cp "$ROOT_DIR/Resources/Info.plist" "$CONTENTS_DIR/Info.plist"
 if [ -f "$ICON_OUTPUT" ]; then
   cp "$ICON_OUTPUT" "$RESOURCES_DIR/AppIcon.icns"
 fi
-if [ -d "$SWIFTPM_BUNDLE_SOURCE" ]; then
-  ditto "$SWIFTPM_BUNDLE_SOURCE" "$RESOURCES_DIR"
-  rm -f "$RESOURCES_DIR/Info.plist"
-fi
+copy_swiftpm_resources "$SWIFTPM_BUNDLE_NAME"
+copy_swiftpm_resources "$LOCALIZATION_BUNDLE_NAME"
 for tool in ffmpeg ffprobe; do
   if [ -f "$FFMPEG_X86_DIR/$tool" ]; then
     cp "$FFMPEG_X86_DIR/$tool" "$TOOLS_DIR/x86_64/$tool"

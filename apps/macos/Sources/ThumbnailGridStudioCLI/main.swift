@@ -1,5 +1,8 @@
 import AppKit
 import Foundation
+import ThumbnailGridStudioLocalization
+
+private let localization = Localization.commandLine
 
 private enum CLIError: LocalizedError {
     case invalidArgument(String)
@@ -122,11 +125,10 @@ private struct ThumbnailFrame {
 }
 
 private enum CLIRunner {
-    private static let cliVersion = "1.4.0"
+    private static let cliVersion = "1.5.0"
 
     @MainActor
     static func run() throws {
-        configureHeadlessAppKit()
 
         let options = try parseArguments(Array(CommandLine.arguments.dropFirst()))
         if options.showHelp {
@@ -135,12 +137,13 @@ private enum CLIRunner {
         }
 
         guard !options.inputFiles.isEmpty else {
-            throw CLIError.missingRequired("Missing required option: --input <video-file> (can be repeated).")
+            throw CLIError.missingRequired(localization.format("cli.error.required", "--input"))
         }
         guard let outputDirectory = options.outputDirectory else {
-            throw CLIError.missingRequired("Missing required option: --output-dir <directory>.")
+            throw CLIError.missingRequired(localization.format("cli.error.required", "--output-dir"))
         }
 
+        configureHeadlessAppKit()
         let fallback = loadGUISettingsFallback()
         let outputDirectoryURL = URL(fileURLWithPath: outputDirectory, isDirectory: true)
         try FileManager.default.createDirectory(at: outputDirectoryURL, withIntermediateDirectories: true)
@@ -148,7 +151,7 @@ private enum CLIRunner {
         for inputFile in options.inputFiles {
             let inputURL = URL(fileURLWithPath: inputFile)
             guard FileManager.default.fileExists(atPath: inputURL.path) else {
-                throw CLIError.invalidArgument("Input file does not exist: \(inputURL.path)")
+                throw CLIError.invalidArgument(localization.format("cli.error.missing_file", inputURL.path))
             }
             try renderContactSheet(for: inputURL, options: options, fallback: fallback, outputDirectory: outputDirectoryURL)
         }
@@ -188,7 +191,7 @@ private enum CLIRunner {
             case "--format":
                 let value = try argumentValue(args, index: &index, name: "--format").lowercased()
                 guard value == "jpg" || value == "png" else {
-                    throw CLIError.invalidArgument("Invalid value for --format: \(value). Supported: jpg, png.")
+                    throw CLIError.invalidArgument(invalidValue("--format", value, expected: localization.text("cli.expected.format")))
                 }
                 options.format = value
             case "--width":
@@ -235,7 +238,7 @@ private enum CLIRunner {
                 options.audioCodecFontSize = try parsePositiveCGFloat(try argumentValue(args, index: &index, name: "--audio-codec-font-size"), name: "--audio-codec-font-size")
             default:
                 if argument.hasPrefix("-") {
-                    throw CLIError.invalidArgument("Unknown option: \(argument). Use --h for help.")
+                    throw CLIError.invalidArgument(localization.format("cli.error.unknown_option", argument))
                 }
                 options.inputFiles.append(argument)
                 index += 1
@@ -245,10 +248,14 @@ private enum CLIRunner {
         return options
     }
 
+    private static func invalidValue(_ option: String, _ value: String, expected: String) -> String {
+        localization.format("cli.error.invalid_value", option, value, expected)
+    }
+
     private static func argumentValue(_ args: [String], index: inout Int, name: String) throws -> String {
         let nextIndex = index + 1
         guard nextIndex < args.count else {
-            throw CLIError.missingValue("Missing value for \(name).")
+            throw CLIError.missingValue(localization.format("cli.error.missing_value", name))
         }
         index += 2
         return args[nextIndex]
@@ -261,27 +268,27 @@ private enum CLIRunner {
         case "0", "false", "no", "off":
             return false
         default:
-            throw CLIError.invalidArgument("Invalid value for \(name): \(raw). Expected true/false, 1/0, yes/no, or on/off.")
+            throw CLIError.invalidArgument(invalidValue(name, raw, expected: localization.text("cli.expected.boolean")))
         }
     }
 
     private static func parsePositiveInt(_ raw: String, name: String) throws -> Int {
         guard let value = Int(raw), value > 0 else {
-            throw CLIError.invalidArgument("Invalid value for \(name): \(raw). Expected an integer > 0.")
+            throw CLIError.invalidArgument(invalidValue(name, raw, expected: localization.text("cli.expected.positive_integer")))
         }
         return value
     }
 
     private static func parseNonNegativeInt(_ raw: String, name: String) throws -> Int {
         guard let value = Int(raw), value >= 0 else {
-            throw CLIError.invalidArgument("Invalid value for \(name): \(raw). Expected an integer >= 0.")
+            throw CLIError.invalidArgument(invalidValue(name, raw, expected: localization.text("cli.expected.nonnegative_integer")))
         }
         return value
     }
 
     private static func parsePositiveCGFloat(_ raw: String, name: String) throws -> CGFloat {
         guard let value = Double(raw), value > 0 else {
-            throw CLIError.invalidArgument("Invalid value for \(name): \(raw). Expected a number > 0.")
+            throw CLIError.invalidArgument(invalidValue(name, raw, expected: localization.text("cli.expected.positive_number")))
         }
         return CGFloat(value)
     }
@@ -289,7 +296,7 @@ private enum CLIRunner {
     private static func parseHex(_ raw: String, name: String) throws -> String {
         let value = raw.replacingOccurrences(of: "#", with: "").uppercased()
         guard value.range(of: "^[0-9A-F]{6}$", options: .regularExpression) != nil else {
-            throw CLIError.invalidArgument("Invalid value for \(name): \(value). Use 6-digit hex, e.g. 1F2126.")
+            throw CLIError.invalidArgument(invalidValue(name, value, expected: localization.text("cli.expected.hex")))
         }
         return value
     }
@@ -300,7 +307,7 @@ private enum CLIRunner {
         fallback: GUISettingsFallback,
         outputDirectory: URL
     ) throws {
-        print("Processing: \(inputURL.lastPathComponent)")
+        print(localization.format("cli.processing", inputURL.lastPathComponent))
         fflush(stdout)
 
         let ffprobePath = try resolveToolPath(explicitEnvName: "THUMBNAIL_GRID_STUDIO_FFPROBE", toolName: "ffprobe")
@@ -353,7 +360,7 @@ private enum CLIRunner {
         }
 
         guard !frames.isEmpty else {
-            throw CLIError.executionFailed("No thumbnails could be generated.")
+            throw CLIError.executionFailed(localization.text("error.no_thumbnails"))
         }
 
         try composeFinalImage(
@@ -364,7 +371,7 @@ private enum CLIRunner {
             info: info
         )
 
-        print("Rendered: \(outputURL.path)")
+        print(localization.format("cli.rendered", outputURL.path))
     }
 
     private static func resolveRenderOptions(
@@ -563,7 +570,7 @@ private enum CLIRunner {
 
         let errorMessage = stderr.trimmingCharacters(in: .whitespacesAndNewlines)
         if !errorMessage.isEmpty {
-            throw CLIError.executionFailed("ffprobe failed for \(inputURL.lastPathComponent): \(errorMessage)")
+            throw CLIError.executionFailed(localization.format("cli.error.probe", inputURL.lastPathComponent, errorMessage))
         }
 
         let data = Data(stdout.utf8)
@@ -610,8 +617,7 @@ private enum CLIRunner {
 
     private static func formatCompactBitrate(_ bitrateBitsPerSecond: Int64) -> String {
         guard bitrateBitsPerSecond > 0 else { return "" }
-        let kbps = Double(bitrateBitsPerSecond) / 1000
-        return kbps >= 1000 ? String(format: "%.2f Mbps", kbps / 1000) : String(format: "%.0f kbps", kbps)
+        return localization.bitrate(bitrateBitsPerSecond)
     }
 
     private static func formatAudioCodecEntry(codec: String?, language: String?, bitrateBitsPerSecond: Int64) -> String {
@@ -638,13 +644,17 @@ private enum CLIRunner {
         let spacing = CGFloat(options.spacing)
         let gridWidth = CGFloat(options.columns) * thumbnailSize.width + CGFloat(max(options.columns - 1, 0)) * spacing
         let gridHeight = CGFloat(options.rows) * thumbnailSize.height + CGFloat(max(options.rows - 1, 0)) * spacing
-        let headerHeight = calculatedHeaderHeight(options: options)
+        let audioCodecTexts = formatAudioCodecs(info.audioCodecs)
+        let headerHeight = calculatedHeaderHeight(options: options, audioTrackCount: audioCodecTexts.count)
 
         let canvasSize = CGSize(
             width: horizontalPadding * 2 + gridWidth,
             height: verticalPadding * 2 + headerHeight + gridHeight
         )
 
+        let bounds = CGRect(origin: .zero, size: canvasSize)
+        let direction = ContactSheetDirection(isRightToLeft: localization.isRightToLeft)
+        let paragraphStyle = direction.textStyle()
         let image = NSImage(size: canvasSize)
         image.lockFocus()
         color(fromHex: options.backgroundHex).setFill()
@@ -653,40 +663,48 @@ private enum CLIRunner {
         let metadataColor = color(fromHex: options.metadataTextHex)
         let titleAttributes: [NSAttributedString.Key: Any] = [
             .font: NSFont.systemFont(ofSize: options.fileNameFontSize, weight: .semibold),
-            .foregroundColor: NSColor.white
+            .foregroundColor: NSColor.white,
+            .paragraphStyle: paragraphStyle
         ]
         let durationAttributes: [NSAttributedString.Key: Any] = [
             .font: NSFont.systemFont(ofSize: options.durationFontSize, weight: .medium),
-            .foregroundColor: metadataColor.withAlphaComponent(0.9)
+            .foregroundColor: metadataColor.withAlphaComponent(0.9),
+            .paragraphStyle: paragraphStyle
         ]
         let fileSizeAttributes: [NSAttributedString.Key: Any] = [
             .font: NSFont.systemFont(ofSize: options.fileSizeFontSize, weight: .medium),
-            .foregroundColor: metadataColor.withAlphaComponent(0.9)
+            .foregroundColor: metadataColor.withAlphaComponent(0.9),
+            .paragraphStyle: paragraphStyle
         ]
         let resolutionAttributes: [NSAttributedString.Key: Any] = [
             .font: NSFont.systemFont(ofSize: options.resolutionFontSize, weight: .medium),
-            .foregroundColor: metadataColor.withAlphaComponent(0.9)
+            .foregroundColor: metadataColor.withAlphaComponent(0.9),
+            .paragraphStyle: paragraphStyle
         ]
         let bitrateAttributes: [NSAttributedString.Key: Any] = [
             .font: NSFont.systemFont(ofSize: options.bitrateFontSize, weight: .medium),
-            .foregroundColor: metadataColor.withAlphaComponent(0.9)
+            .foregroundColor: metadataColor.withAlphaComponent(0.9),
+            .paragraphStyle: paragraphStyle
         ]
         let videoCodecAttributes: [NSAttributedString.Key: Any] = [
             .font: NSFont.systemFont(ofSize: options.videoCodecFontSize, weight: .medium),
-            .foregroundColor: metadataColor.withAlphaComponent(0.9)
+            .foregroundColor: metadataColor.withAlphaComponent(0.9),
+            .paragraphStyle: paragraphStyle
         ]
         let audioCodecAttributes: [NSAttributedString.Key: Any] = [
             .font: NSFont.systemFont(ofSize: options.audioCodecFontSize, weight: .medium),
-            .foregroundColor: metadataColor.withAlphaComponent(0.9)
+            .foregroundColor: metadataColor.withAlphaComponent(0.9),
+            .paragraphStyle: paragraphStyle
         ]
 
         let title = inputURL.lastPathComponent
         let durationText = timestampText(for: info.duration)
-        let sizeText = ByteCountFormatter.string(fromByteCount: info.fileSizeBytes, countStyle: .file)
-        let resolutionText = "\(max(info.width, 0)) x \(max(info.height, 0))"
-        let bitrateText = formatBitrate(info.bitrateBitsPerSecond)
+        let sizeText = localization.fileSize(info.fileSizeBytes)
+        let resolutionText = info.width > 0 && info.height > 0
+            ? "\(info.width) × \(info.height)"
+            : localization.text("metadata.unknown_resolution")
+        let bitrateText = localization.bitrate(info.bitrateBitsPerSecond)
         let videoCodecText = formatCodec(info.videoCodec)
-        let audioCodecTexts = formatAudioCodecs(info.audioCodecs)
 
         var currentY = canvasSize.height - verticalPadding
         if options.showFileName {
@@ -712,29 +730,31 @@ private enum CLIRunner {
         }
 
         let twoColumnLine = metadataColumns(
-            leftText: options.showResolution ? "Resolution: \(resolutionText)" : nil,
-            rightText: options.showBitrate ? "Bitrate: \(bitrateText)" : nil,
+            leftText: options.showResolution ? localization.label(localization.text("metadata.label.resolution"), value: resolutionText) : nil,
+            rightText: options.showBitrate ? localization.label(localization.text("metadata.label.bitrate"), value: bitrateText) : nil,
             leftAttributes: resolutionAttributes,
-            rightAttributes: bitrateAttributes
+            rightAttributes: bitrateAttributes,
+            availableWidth: gridWidth
         )
         if let leftLine = twoColumnLine.leftLine {
-            leftLine.draw(
-                in: NSRect(
+            direction.fittedText(leftLine, width: twoColumnLine.leftColumnWidth).draw(
+                in: direction.position(NSRect(
                     x: horizontalPadding,
                     y: currentY - twoColumnLine.lineHeight,
                     width: twoColumnLine.leftColumnWidth,
                     height: twoColumnLine.lineHeight
-                )
+                ), in: bounds)
             )
         }
         if let rightLine = twoColumnLine.rightLine {
-            rightLine.draw(
-                in: NSRect(
+            let trailingWidth = gridWidth - twoColumnLine.rightColumnXOffset
+            direction.fittedText(rightLine, width: trailingWidth).draw(
+                in: direction.position(NSRect(
                     x: horizontalPadding + twoColumnLine.rightColumnXOffset,
                     y: currentY - twoColumnLine.lineHeight,
-                    width: canvasSize.width - horizontalPadding * 2 - twoColumnLine.rightColumnXOffset,
+                    width: trailingWidth,
                     height: twoColumnLine.lineHeight
-                )
+                ), in: bounds)
             )
         }
         if twoColumnLine.hasContent {
@@ -743,7 +763,7 @@ private enum CLIRunner {
 
         if options.showVideoCodec {
             let lineHeight = lineHeight(for: videoCodecAttributes)
-            "Video: \(videoCodecText)".draw(
+            localization.label(localization.text("metadata.label.video"), value: videoCodecText).draw(
                 in: NSRect(x: horizontalPadding, y: currentY - lineHeight, width: canvasSize.width - horizontalPadding * 2, height: lineHeight),
                 withAttributes: videoCodecAttributes
             )
@@ -753,7 +773,7 @@ private enum CLIRunner {
         if options.showAudioCodec {
             let lineHeight = lineHeight(for: audioCodecAttributes)
             for codec in audioCodecTexts {
-                "Audio: \(codec)".draw(
+                localization.label(localization.text("metadata.label.audio"), value: codec).draw(
                     in: NSRect(x: horizontalPadding, y: currentY - lineHeight, width: canvasSize.width - horizontalPadding * 2, height: lineHeight),
                     withAttributes: audioCodecAttributes
                 )
@@ -766,7 +786,7 @@ private enum CLIRunner {
                 let index = row * options.columns + column
                 let x = horizontalPadding + CGFloat(column) * (thumbnailSize.width + spacing)
                 let y = verticalPadding + CGFloat(options.rows - 1 - row) * (thumbnailSize.height + spacing)
-                let frame = NSRect(origin: CGPoint(x: x, y: y), size: thumbnailSize)
+                let frame = direction.position(NSRect(origin: CGPoint(x: x, y: y), size: thumbnailSize), in: bounds)
 
                 let placeholder = NSBezierPath(roundedRect: frame, xRadius: 10, yRadius: 10)
                 NSColor.white.withAlphaComponent(0.08).setFill()
@@ -777,7 +797,8 @@ private enum CLIRunner {
                     thumbnails[index],
                     in: frame,
                     timestampFontSize: options.timestampFontSize,
-                    showTimestamp: options.showTimestamp
+                    showTimestamp: options.showTimestamp,
+                    direction: direction
                 )
             }
         }
@@ -786,7 +807,7 @@ private enum CLIRunner {
         try write(image: image, to: outputURL, format: options.format)
     }
 
-    private static func calculatedHeaderHeight(options: ResolvedRenderOptions) -> CGFloat {
+    private static func calculatedHeaderHeight(options: ResolvedRenderOptions, audioTrackCount: Int) -> CGFloat {
         let titleAttributes: [NSAttributedString.Key: Any] = [
             .font: NSFont.systemFont(ofSize: options.fileNameFontSize, weight: .semibold)
         ]
@@ -823,7 +844,7 @@ private enum CLIRunner {
             height += lineHeight(for: videoCodecAttributes) + 6
         }
         if options.showAudioCodec {
-            height += lineHeight(for: audioCodecAttributes) + 6
+            height += CGFloat(audioTrackCount) * (lineHeight(for: audioCodecAttributes) + 6)
         }
         return max(height, 18)
     }
@@ -832,7 +853,7 @@ private enum CLIRunner {
         ceil(("Ag" as NSString).size(withAttributes: attributes).height)
     }
 
-    private static func drawThumbnail(_ thumbnail: ThumbnailFrame, in frame: NSRect, timestampFontSize: CGFloat, showTimestamp: Bool) {
+    private static func drawThumbnail(_ thumbnail: ThumbnailFrame, in frame: NSRect, timestampFontSize: CGFloat, showTimestamp: Bool, direction: ContactSheetDirection) {
         let image = thumbnail.image
         let sourceSize = image.size
         guard sourceSize.width > 0, sourceSize.height > 0 else { return }
@@ -848,7 +869,7 @@ private enum CLIRunner {
         clipPath.addClip()
         image.draw(in: drawRect)
         if showTimestamp {
-            drawTimestamp(timestampText(for: thumbnail.timestamp), in: frame, fontSize: timestampFontSize)
+            drawTimestamp(timestampText(for: thumbnail.timestamp), in: frame, fontSize: timestampFontSize, direction: direction)
         }
         NSGraphicsContext.restoreGraphicsState()
     }
@@ -879,46 +900,46 @@ private enum CLIRunner {
         leftText: String?,
         rightText: String?,
         leftAttributes: [NSAttributedString.Key: Any],
-        rightAttributes: [NSAttributedString.Key: Any]
+        rightAttributes: [NSAttributedString.Key: Any],
+        availableWidth: CGFloat
     ) -> (leftLine: NSAttributedString?, rightLine: NSAttributedString?, leftColumnWidth: CGFloat, rightColumnXOffset: CGFloat, lineHeight: CGFloat, hasContent: Bool) {
         let leftLine = leftText.map { NSAttributedString(string: $0, attributes: leftAttributes) }
         let rightLine = rightText.map { NSAttributedString(string: $0, attributes: rightAttributes) }
-        let leftWidth = leftText.map { ceil(($0 as NSString).size(withAttributes: leftAttributes).width) } ?? 0
-        let rightOffset = leftWidth > 0 && rightLine != nil ? leftWidth + 150 : 0
+        let measuredWidth = leftLine.map { ceil($0.size().width) } ?? 0
+        let trailingWidth = rightLine.map { ceil($0.size().width) } ?? 0
+        let hasBothColumns = leftLine != nil && rightLine != nil
+        let gap = min(150, availableWidth * 0.06)
+        let leadingLimit = max(availableWidth * 0.5, availableWidth - trailingWidth - gap)
+        let leftWidth = min(measuredWidth, hasBothColumns ? leadingLimit : availableWidth)
+        let rightOffset = hasBothColumns ? leftWidth + gap : 0
         let lineHeight = max(lineHeight(for: leftAttributes), lineHeight(for: rightAttributes))
         return (leftLine, rightLine, leftWidth, rightOffset, lineHeight, leftLine != nil || rightLine != nil)
     }
 
-    private static func formatBitrate(_ bitrateBitsPerSecond: Int64) -> String {
-        guard bitrateBitsPerSecond > 0 else { return "unknown" }
-        let kbps = Double(bitrateBitsPerSecond) / 1000
-        return kbps >= 1000 ? String(format: "%.2f Mbps", kbps / 1000) : String(format: "%.0f kbps", kbps)
-    }
-
     private static func formatCodec(_ codec: String) -> String {
         let trimmed = codec.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? "unknown" : trimmed
+        return trimmed.isEmpty ? localization.text("metadata.unknown_value") : trimmed
     }
 
     private static func formatAudioCodecs(_ codecs: [String]) -> [String] {
         let normalized = codecs
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
-        return normalized.isEmpty ? ["unknown"] : normalized
+        return normalized.isEmpty ? [localization.text("metadata.unknown_value")] : normalized
     }
 
-    private static func drawTimestamp(_ text: String, in frame: NSRect, fontSize: CGFloat) {
+    private static func drawTimestamp(_ text: String, in frame: NSRect, fontSize: CGFloat, direction: ContactSheetDirection) {
         let attributes: [NSAttributedString.Key: Any] = [
             .font: NSFont.monospacedDigitSystemFont(ofSize: fontSize, weight: .semibold),
             .foregroundColor: NSColor.white
         ]
         let textSize = text.size(withAttributes: attributes)
-        let badgeRect = NSRect(
+        let badgeRect = direction.position(NSRect(
             x: frame.maxX - textSize.width - 18,
             y: frame.minY + 10,
             width: textSize.width + 12,
             height: textSize.height + 6
-        )
+        ), in: frame)
 
         NSColor.black.withAlphaComponent(0.6).setFill()
         NSBezierPath(roundedRect: badgeRect, xRadius: 7, yRadius: 7).fill()
@@ -963,7 +984,7 @@ private enum CLIRunner {
 
     private static func write(image: NSImage, to url: URL, format: String) throws {
         guard let bitmapRep = srgbBitmapRepresentation(from: image) else {
-            throw CLIError.executionFailed("Could not encode output image.")
+            throw CLIError.executionFailed(localization.text("cli.error.encode"))
         }
 
         let data: Data?
@@ -980,7 +1001,7 @@ private enum CLIRunner {
         }
 
         guard let outputData = data else {
-            throw CLIError.executionFailed("Could not create \(format.uppercased()) data.")
+            throw CLIError.executionFailed(localization.format("cli.error.image_format", format.uppercased()))
         }
         try outputData.write(to: url)
     }
@@ -1052,7 +1073,7 @@ private enum CLIRunner {
         }
         if process.isRunning {
             process.terminate()
-            throw CLIError.executionTimedOut("Command timed out after \(Int(timeoutSeconds))s: \(URL(fileURLWithPath: executable).lastPathComponent)")
+            throw CLIError.executionTimedOut(localization.format("cli.error.timeout", Int32(timeoutSeconds), URL(fileURLWithPath: executable).lastPathComponent))
         }
         try stdoutHandle.close()
         try stderrHandle.close()
@@ -1067,7 +1088,7 @@ private enum CLIRunner {
             let message = stderr.trimmingCharacters(in: .whitespacesAndNewlines)
             throw CLIError.executionFailed(
                 message.isEmpty
-                    ? "Command failed (\(executable)) with exit code \(exitCode)."
+                    ? localization.format("cli.error.command_failed", executable, exitCode)
                     : message
             )
         }
@@ -1105,7 +1126,7 @@ private enum CLIRunner {
             }
         }
 
-        throw CLIError.toolNotFound("\(toolName) not found. Build bundled tools with Scripts/build-ffmpeg.sh.")
+        throw CLIError.toolNotFound(localization.format("cli.error.tool_missing", toolName))
     }
 
     private static func bundledToolPath(toolName: String) -> String? {
@@ -1131,44 +1152,53 @@ private enum CLIRunner {
     }
 
     private static func printHelp() {
-        print(
-            """
-            Thumbnail Grid Studio CLI \(cliVersion)
+        let options: [(String, String)] = [
+            ("--h, -h, --help", "cli.help.help"),
+            ("--input <file>", "cli.help.input"),
+            ("--output-dir <directory>", "cli.help.output"),
+            ("--columns <int>", "settings.columns_label"),
+            ("--rows <int>", "settings.rows_label"),
+            ("--format <jpg|png>", "settings.export_format"),
+            ("--width <px>", "settings.thumbnail_width"),
+            ("--height <px>", "settings.thumbnail_height"),
+            ("--spacing <px>", "settings.spacing_label"),
+            ("--background <RRGGBB>", "settings.background"),
+            ("--metadata-color <RRGGBB>", "settings.metadata_text_color"),
+            ("--show-title <bool>", "settings.show_file_name"),
+            ("--show-duration <bool>", "settings.show_duration"),
+            ("--show-file-size <bool>", "settings.show_file_size"),
+            ("--show-resolution <bool>", "settings.show_resolution"),
+            ("--show-timestamp <bool>", "settings.show_timestamp"),
+            ("--show-bitrate <bool>", "settings.show_bitrate"),
+            ("--show-video-codec <bool>", "settings.show_video_codec"),
+            ("--show-audio-codec <bool>", "settings.show_audio_codec")
+        ]
+        let fontFields: [(String, String)] = [
+            ("--file-name-font-size <n>", "settings.file_name_font_size"),
+            ("--duration-font-size <n>", "settings.duration_font_size"),
+            ("--file-size-font-size <n>", "settings.file_size_font_size"),
+            ("--resolution-font-size <n>", "settings.resolution_font_size"),
+            ("--timestamp-font-size <n>", "settings.timestamp_font_size"),
+            ("--bitrate-font-size <n>", "settings.bitrate_font_size"),
+            ("--video-codec-font-size <n>", "settings.video_codec_font_size"),
+            ("--audio-codec-font-size <n>", "settings.audio_codec_font_size")
+        ]
 
-            Usage:
-              thumbnail-grid-studio-cli --input <video> [--input <video> ...] --output-dir <directory> [options]
-              thumbnail-grid-studio-cli <video1> <video2> ... --output-dir <directory> [options]
+        print("Thumbnail Grid Studio CLI \(cliVersion)\n")
+        print(localization.text("cli.help.usage"))
+        print("  thumbnail-grid-studio-cli --input <video> [--input <video> ...] --output-dir <directory>")
+        print("  thumbnail-grid-studio-cli <video1> <video2> ... --output-dir <directory>\n")
+        print(localization.text("cli.help.options"))
+        printHelpOptions(options)
+        print("\n" + localization.text("settings.font_sizes"))
+        printHelpOptions(fontFields)
+        print("\n" + localization.text("cli.help.defaults"))
+    }
 
-            Options:
-              --h, -h, --help         Show this help text.
-              --input <file>          Input video file (repeatable).
-              --output-dir <dir>      Output directory for generated images. (required)
-              --columns <int>         Grid columns (fallback: GUI setting).
-              --rows <int>            Grid rows (fallback: GUI setting).
-              --format <jpg|png>      Output image format (fallback: GUI setting).
-              --width <px>            Thumbnail width in pixels (fallback: GUI setting/auto).
-              --height <px>           Thumbnail height in pixels (fallback: GUI setting/auto).
-              --spacing <px>          Spacing in pixels (fallback: GUI setting).
-              --background <RRGGBB>   Grid background color as hex (fallback: GUI setting).
-              --metadata-color <RRGGBB> Metadata text color as hex (fallback: GUI setting).
-              --show-title <bool>     Show filename header (fallback: GUI setting).
-              --show-duration <bool>  Show duration in header (fallback: GUI setting).
-              --show-file-size <bool> Show file size in header (fallback: GUI setting).
-              --show-resolution <bool> Show resolution in header (fallback: GUI setting).
-              --show-timestamp <bool> Show timestamp badge on thumbnails (fallback: GUI setting).
-              --show-bitrate <bool>  Show bitrate in header (fallback: GUI setting).
-              --show-video-codec <bool> Show video codec in header (fallback: GUI setting).
-              --show-audio-codec <bool> Show audio codec lines in header (fallback: GUI setting).
-              --file-name-font-size <n> Header filename font size (fallback: GUI setting).
-              --duration-font-size <n> Header duration font size (fallback: GUI setting).
-              --file-size-font-size <n> Header file size font size (fallback: GUI setting).
-              --resolution-font-size <n> Header resolution font size (fallback: GUI setting).
-              --timestamp-font-size <n> Thumbnail timestamp font size (fallback: GUI setting).
-              --bitrate-font-size <n> Header bitrate font size (fallback: GUI setting).
-              --video-codec-font-size <n> Header video codec font size (fallback: GUI setting).
-              --audio-codec-font-size <n> Header audio codec font size (fallback: GUI setting).
-            """
-        )
+    private static func printHelpOptions(_ options: [(String, String)]) {
+        for (option, key) in options {
+            print("  \(option.padding(toLength: 30, withPad: " ", startingAt: 0)) \(localization.text(key))")
+        }
     }
 }
 
@@ -1214,7 +1244,7 @@ do {
         try CLIRunner.run()
     }
 } catch {
-    fputs("Error: \(error.localizedDescription)\n", stderr)
-    fputs("Use --h for help.\n", stderr)
+    fputs(localization.label(localization.text("error.title"), value: error.localizedDescription) + "\n", stderr)
+    fputs(localization.text("cli.help_hint") + "\n", stderr)
     exit(1)
 }
