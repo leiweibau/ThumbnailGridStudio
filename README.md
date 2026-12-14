@@ -25,8 +25,12 @@ The repository contains two native implementations:
     <th width="50%">Windows</th>
   </tr>
   <tr>
-    <td width="50%"><img src="./apps/macos/screen.png" alt="Thumbnail Grid Studio macOS" /></td>
-    <td width="50%"><img src="./apps/windows/screen.png" alt="Thumbnail Grid Studio Windows" /></td>
+    <td width="50%"><img src="./apps/macos/screen.png" alt="Thumbnail Grid Studio on macOS in dark mode" /><br />Dark mode</td>
+    <td width="50%"><img src="./apps/windows/screen.png" alt="Thumbnail Grid Studio on Windows in dark mode" /><br />Dark mode</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="./apps/macos/screen-light.png" alt="Thumbnail Grid Studio on macOS in light mode" /><br />Light mode</td>
+    <td width="50%"></td>
   </tr>
 </table>
 

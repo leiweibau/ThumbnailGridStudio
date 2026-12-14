@@ -1,8 +1,10 @@
+import AppKit
 import SwiftUI
 import ThumbnailGridStudioLocalization
 
 @main
 struct ThumbnailGridStudioApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var viewModel = AppViewModel()
 
     var body: some Scene {
@@ -22,5 +24,11 @@ struct ThumbnailGridStudioApp: App {
                 .disabled(viewModel.isCheckingForUpdates)
             }
         }
+    }
+}
+
+private final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        true
     }
 }
