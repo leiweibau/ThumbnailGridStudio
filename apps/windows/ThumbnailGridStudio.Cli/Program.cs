@@ -10,6 +10,20 @@ internal static class Program
 {
     private static async Task<int> Main(string[] args)
     {
+        Localizer.InitializeCommandLine();
+        try
+        {
+            return await RunAsync(args);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine(Localizer.Label("error.title", ex.Message));
+            return 1;
+        }
+    }
+
+    private static async Task<int> RunAsync(string[] args)
+    {
         CliOptions options;
         try
         {
@@ -31,7 +45,7 @@ internal static class Program
 
         if (options.InputPaths.Count == 0)
         {
-            Console.Error.WriteLine("No input files or directories provided.");
+            Console.Error.WriteLine(Localizer.Format("cli.error.required", "--input"));
             PrintHelp();
             return 2;
         }
@@ -39,13 +53,21 @@ internal static class Program
         var inputs = ExpandInputPaths(options.InputPaths);
         if (inputs.Count == 0)
         {
-            Console.Error.WriteLine("No existing files found for the provided inputs.");
+            Console.Error.WriteLine(Localizer.Get("Cli.NoFiles"));
             return 2;
         }
 
         var settings = new AppSettings();
         await settings.LoadAsync();
-        ApplyOverrides(settings, options.Overrides);
+        try
+        {
+            ApplyOverrides(settings, options.Overrides);
+        }
+        catch (ArgumentException ex)
+        {
+            Console.Error.WriteLine(ex.Message);
+            return 2;
+        }
 
         var outputDirectory = ResolveOutputDirectory(options.OutputDirectory);
         Directory.CreateDirectory(outputDirectory);
@@ -84,13 +106,13 @@ internal static class Program
                 }
 
                 var done = Interlocked.Increment(ref completedCount);
-                Console.WriteLine($"Progress: {done}/{totalCount}");
+                Console.WriteLine(Localizer.Label("Cli.Progress", $"{done}/{totalCount}"));
                 return result;
             });
 
         Console.WriteLine();
-        Console.WriteLine($"Done. Success: {successCount}, Failed: {failureCount}");
-        Console.WriteLine($"Output folder: {outputDirectory}");
+        Console.WriteLine(Localizer.Label("Cli.Success", successCount.ToString()) + ", " + Localizer.Label("Cli.Failed", failureCount.ToString()));
+        Console.WriteLine(Localizer.Label("Cli.Output", outputDirectory));
         return failureCount == 0 ? 0 : 1;
     }
 
@@ -236,13 +258,13 @@ internal static class Program
                 }
                 catch (Exception ex)
                 {
-                    Console.Error.WriteLine($"[WARN] Unable to enumerate directory '{path}': {ex.Message}");
+                    Console.Error.WriteLine("[WARN] " + Localizer.Format("View.Error.ImportFailed", path, ex.Message));
                 }
 
                 continue;
             }
 
-            Console.Error.WriteLine($"[WARN] Input path does not exist: {path}");
+            Console.Error.WriteLine("[WARN] " + Localizer.Format("cli.error.missing_file", path));
         }
 
         return files.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList();
@@ -336,7 +358,7 @@ internal static class Program
                     settings.RenderConcurrency = ParseInt(value, key, 1, 8);
                     break;
                 default:
-                    throw new ArgumentException($"Unknown option: --{key}");
+                    throw new ArgumentException(Localizer.Format("cli.error.unknown_option", "--" + key));
             }
         }
     }
@@ -348,7 +370,7 @@ internal static class Program
             "jpg" => 0,
             "jpeg" => 0,
             "png" => 1,
-            _ => throw new ArgumentException($"Invalid value for --format: {value}. Use jpg or png.")
+            _ => throw new ArgumentException(Localizer.Format("cli.error.invalid_value", "--format", value, Localizer.Get("cli.expected.format")))
         };
     }
 
@@ -361,7 +383,7 @@ internal static class Program
     {
         if (!int.TryParse(value, out var parsed))
         {
-            throw new ArgumentException($"Invalid integer for --{optionName}: {value}");
+            throw new ArgumentException(Localizer.Format("cli.error.invalid_value", "--" + optionName, value, Localizer.Get("cli.expected.positive_integer")));
         }
 
         return Math.Clamp(parsed, min, max);
@@ -372,7 +394,7 @@ internal static class Program
         var normalized = value.Replace(',', '.');
         if (!float.TryParse(normalized, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed))
         {
-            throw new ArgumentException($"Invalid float for --{optionName}: {value}");
+            throw new ArgumentException(Localizer.Format("cli.error.invalid_value", "--" + optionName, value, Localizer.Get("cli.expected.positive_number")));
         }
 
         return Math.Clamp(parsed, 8f, 96f);
@@ -391,7 +413,7 @@ internal static class Program
             "no" => false,
             "on" => true,
             "off" => false,
-            _ => throw new ArgumentException($"Invalid boolean for --{optionName}: {value}")
+            _ => throw new ArgumentException(Localizer.Format("cli.error.invalid_value", "--" + optionName, value, Localizer.Get("cli.expected.boolean")))
         };
     }
 
@@ -399,46 +421,44 @@ internal static class Program
     {
         Console.WriteLine($"ThumbnailGridStudio-cli {GetDisplayVersion()}");
         Console.WriteLine();
-        Console.WriteLine("""
-Usage:
+        Console.WriteLine($"""
+{Localizer.Get("cli.help.usage")}
   ThumbnailGridStudio-cli --input <file-or-dir> [--input <file-or-dir> ...] [options]
 
-Options:
-  -i, --input <path>            Input video file or directory (repeatable)
-  -o, --output-dir <dir>        Output directory (default: %USERPROFILE%\Pictures\ThumbnailGridStudio\Exports)
-      --columns <int>
-      --rows <int>
-      --width <int|auto>
-      --height <int|auto>
-      --spacing <int>
-      --format <jpg|png>
-      --background <HEX>
-      --metadata-color <HEX>
-      --show-title <bool>
-      --show-duration <bool>
-      --show-file-size <bool>
-      --show-resolution <bool>
-      --show-timestamp <bool>
-      --show-bitrate <bool>
-      --show-video-codec <bool>
-      --show-audio-codec <bool>
-      --title-font <px>
-      --duration-font <px>
-      --file-size-font <px>
-      --resolution-font <px>
-      --timestamp-font <px>
-      --bitrate-font <px>
-      --video-codec-font <px>
-      --audio-codec-font <px>
-      --export-separate <bool>
-      --concurrency <1-8>
-  -h, --help                    Show this help
+{Localizer.Get("cli.help.options")}
+  -i, --input <path>            {Localizer.Get("Cli.Input")}
+  -o, --output-dir <dir>        {Localizer.Get("Cli.Output")} (%USERPROFILE%\Pictures\ThumbnailGridStudio\Exports)
+      --columns <int>              {Localizer.Get("Settings.Columns")}
+      --rows <int>                 {Localizer.Get("Settings.Rows")}
+      --width <int|auto>           {Localizer.Get("Settings.ThumbWidth")}
+      --height <int|auto>          {Localizer.Get("Settings.ThumbHeight")}
+      --spacing <int>              {Localizer.Get("Settings.Spacing")}
+      --format <jpg|png>           {Localizer.Get("Settings.ExportFormat")}
+      --background <HEX>           {Localizer.Get("Settings.BgHex")}
+      --metadata-color <HEX>       {Localizer.Get("Settings.TextHex")}
+      --show-title <bool>          {Localizer.Get("Settings.ShowTitle")}
+      --show-duration <bool>       {Localizer.Get("Settings.ShowDuration")}
+      --show-file-size <bool>      {Localizer.Get("Settings.ShowFileSize")}
+      --show-resolution <bool>     {Localizer.Get("Settings.ShowResolution")}
+      --show-timestamp <bool>      {Localizer.Get("Settings.ShowTimestamp")}
+      --show-bitrate <bool>        {Localizer.Get("Settings.ShowBitrate")}
+      --show-video-codec <bool>    {Localizer.Get("Settings.ShowVideoCodec")}
+      --show-audio-codec <bool>    {Localizer.Get("Settings.ShowAudioCodec")}
+      --title-font <px>            {Localizer.Get("Settings.ShowTitle")}
+      --duration-font <px>         {Localizer.Get("Settings.ShowDuration")}
+      --file-size-font <px>        {Localizer.Get("Settings.ShowFileSize")}
+      --resolution-font <px>       {Localizer.Get("Settings.ShowResolution")}
+      --timestamp-font <px>        {Localizer.Get("Settings.ShowTimestamp")}
+      --bitrate-font <px>          {Localizer.Get("Settings.ShowBitrate")}
+      --video-codec-font <px>      {Localizer.Get("Settings.ShowVideoCodec")}
+      --audio-codec-font <px>      {Localizer.Get("Settings.ShowAudioCodec")}
+      --export-separate <bool>     {Localizer.Get("Settings.ExportSeparate")}
+      --concurrency <1-8>          {Localizer.Get("Settings.RenderConcurrency")}
+  -h, --help                    {Localizer.Get("cli.help.help")}
 
-Notes:
-  Settings are loaded from the GUI app settings file first
-  (%LOCALAPPDATA%\ThumbnailGridStudio\settings.json).
-  Any CLI option above overrides the loaded settings.
-  Legacy aliases are still accepted: --output, --thumb-width, --thumb-height, --text-color.
+{Localizer.Get("Cli.Defaults")}
+  %LOCALAPPDATA%\ThumbnailGridStudio\settings.json
+  --output, --thumb-width, --thumb-height, --text-color.
 """);
     }
 
@@ -498,7 +518,7 @@ Notes:
                     default:
                         if (!arg.StartsWith("--", StringComparison.Ordinal))
                         {
-                            throw new ArgumentException($"Unknown option: {arg}");
+                            throw new ArgumentException(Localizer.Format("cli.error.unknown_option", arg));
                         }
 
                         var key = arg[2..];
@@ -515,7 +535,7 @@ Notes:
         {
             if (index + 1 >= args.Length)
             {
-                throw new ArgumentException($"Missing value for {optionName}");
+                throw new ArgumentException(Localizer.Format("cli.error.missing_value", optionName));
             }
 
             index++;

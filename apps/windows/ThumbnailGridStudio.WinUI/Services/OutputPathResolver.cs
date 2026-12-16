@@ -6,7 +6,7 @@ public static class OutputPathResolver
     {
         if (string.IsNullOrWhiteSpace(desiredPath))
         {
-            throw new ArgumentException("Output path must not be empty.", nameof(desiredPath));
+            throw new ArgumentException(Localizer.Format("cli.error.missing_value", Localizer.Get("Cli.Output")), nameof(desiredPath));
         }
 
         var fullPath = Path.GetFullPath(desiredPath);
@@ -36,7 +36,7 @@ public static class OutputPathResolver
     {
         if (string.IsNullOrWhiteSpace(desiredDirectoryPath))
         {
-            throw new ArgumentException("Output directory path must not be empty.", nameof(desiredDirectoryPath));
+            throw new ArgumentException(Localizer.Format("cli.error.missing_value", Localizer.Get("Cli.Output")), nameof(desiredDirectoryPath));
         }
 
         var fullPath = Path.GetFullPath(desiredDirectoryPath);

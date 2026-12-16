@@ -37,8 +37,7 @@ public static class FfmpegService
         }
 
         throw new FileNotFoundException(
-            $"{executableName} wurde nicht gefunden. Lege {executableName} unter " +
-            $"`Tools\\{CurrentArchFolder()}\\` ab oder setze {envVar}.");
+            Localizer.Label("Error.Tool", $"{executableName} (Tools\\{CurrentArchFolder()}\\, {envVar})"));
     }
 
     private static IEnumerable<string> GetBundledPaths(string executableName)

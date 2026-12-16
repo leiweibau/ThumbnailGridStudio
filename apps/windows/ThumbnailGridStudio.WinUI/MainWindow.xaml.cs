@@ -36,23 +36,21 @@ public sealed partial class MainWindow : Window
         ConfigureCustomTitleBar();
         if (Content is FrameworkElement root)
         {
+            if (Localizer.IsRightToLeft) root.FlowDirection = FlowDirection.RightToLeft;
             root.DataContext = ViewModel;
         }
     }
 
-    private static string L(string key, string fallback)
-    {
-        return Localizer.Get(key, fallback);
-    }
+    private static string L(string key) => Localizer.Get(key);
 
     private void ApplyLocalizedUiText()
     {
-        NoPreviewText.Text = L("Main.NoPreview", "Keine Vorschau");
-        SetAccessibleButtonText(ClearAllButton, L("Main.ClearAll", "Liste leeren"));
-        SetAccessibleButtonText(ExportAllButton, L("Main.ExportAll", "Alle Kontaktbögen exportieren"));
-        SetAccessibleButtonText(AddVideosButton, L("Main.AddVideos", "Videos hinzufügen"));
-        SetAccessibleButtonText(RemoveVideoButton, L("Main.RemoveVideo", "Ausgewähltes Video entfernen"));
-        SetAccessibleButtonText(SettingsButton, L("Main.OpenSettings", "Einstellungen öffnen"));
+        NoPreviewText.Text = L("Main.NoPreview");
+        SetAccessibleButtonText(ClearAllButton, L("Main.ClearAll"));
+        SetAccessibleButtonText(ExportAllButton, L("Main.ExportAll"));
+        SetAccessibleButtonText(AddVideosButton, L("Main.AddVideos"));
+        SetAccessibleButtonText(RemoveVideoButton, L("Main.RemoveVideo"));
+        SetAccessibleButtonText(SettingsButton, L("Main.OpenSettings"));
     }
 
     private static void SetAccessibleButtonText(Button button, string text)
@@ -174,11 +172,12 @@ public sealed partial class MainWindow : Window
         var modeDialog = new ContentDialog
         {
             XamlRoot = root.XamlRoot,
-            Title = "Import",
-            Content = "Was möchtest du hinzufügen?",
-            PrimaryButtonText = "Dateien auswählen",
-            SecondaryButtonText = "Ordner auswählen",
-            CloseButtonText = "Abbrechen"
+            FlowDirection = root.FlowDirection,
+            Title = L("Main.AddVideos"),
+            Content = L("Import.Question"),
+            PrimaryButtonText = L("Import.Files"),
+            SecondaryButtonText = L("Import.Folder"),
+            CloseButtonText = L("Settings.Cancel")
         };
 
         var result = await modeDialog.ShowAsync();
@@ -426,7 +425,7 @@ public sealed partial class MainWindow : Window
         }
 
         e.DragUIOverride.IsCaptionVisible = true;
-        e.DragUIOverride.Caption = L("DragDrop.Insert", "Einfügen");
+        e.DragUIOverride.Caption = L("DragDrop.Insert");
     }
 
     private async void RootDrop(object sender, DragEventArgs e)
@@ -516,14 +515,15 @@ public sealed partial class MainWindow : Window
                 var dialog = new ContentDialog
                 {
                     XamlRoot = root.XamlRoot,
-                    Title = L("Update.Available.Title", "Update verfÃ¼gbar"),
+                    FlowDirection = root.FlowDirection,
+                    Title = L("Update.Available.Title"),
                     Content = string.Format(
                         CultureInfo.CurrentCulture,
-                        L("Update.Available.Content", "Neue Version: {0}\nInstalliert: {1}\n\nMÃ¶chtest du die Release-Seite Ã¶ffnen?"),
-                        result.Release.TagName,
-                        result.LocalVersion),
-                    PrimaryButtonText = L("Update.Available.Primary", "Release Ã¶ffnen"),
-                    CloseButtonText = L("Update.Available.Close", "SpÃ¤ter")
+                        L("Update.Available.Content"),
+                        result.LocalVersion,
+                        result.Release.TagName),
+                    PrimaryButtonText = L("Update.Available.Primary"),
+                    CloseButtonText = L("Update.Available.Close")
                 };
 
                 var dialogResult = await dialog.ShowAsync();
@@ -537,12 +537,13 @@ public sealed partial class MainWindow : Window
                 var dialog = new ContentDialog
                 {
                     XamlRoot = root.XamlRoot,
-                    Title = L("Update.None.Title", "Kein Update gefunden"),
+                    FlowDirection = root.FlowDirection,
+                    Title = L("Update.None.Title"),
                     Content = string.Format(
                         CultureInfo.CurrentCulture,
-                        L("Update.None.Content", "Installierte Version: {0}"),
+                        L("Update.None.Content"),
                         result.LocalVersion),
-                    CloseButtonText = "OK"
+                    CloseButtonText = L("common.ok")
                 };
                 await dialog.ShowAsync();
             }
@@ -557,9 +558,10 @@ public sealed partial class MainWindow : Window
             var dialog = new ContentDialog
             {
                 XamlRoot = root.XamlRoot,
-                Title = L("Update.Error.Title", "Update-PrÃ¼fung fehlgeschlagen"),
+                FlowDirection = root.FlowDirection,
+                Title = L("Update.Error.Title"),
                 Content = ex.Message,
-                CloseButtonText = "OK"
+                CloseButtonText = L("common.ok")
             };
             await dialog.ShowAsync();
         }
@@ -573,33 +575,33 @@ public sealed partial class MainWindow : Window
         }
 
         var settings = ViewModel.Settings;
-        var columns = new TextBox { Header = L("Settings.Columns", "Spalten"), Text = settings.ColumnsText };
-        var rows = new TextBox { Header = L("Settings.Rows", "Zeilen"), Text = settings.RowsText };
-        var width = new TextBox { Header = L("Settings.ThumbWidth", "Thumbnail Breite"), Text = settings.ThumbnailWidthText };
-        var height = new TextBox { Header = L("Settings.ThumbHeight", "Thumbnail HÃ¶he"), Text = settings.ThumbnailHeightText };
-        var spacing = new TextBox { Header = L("Settings.Spacing", "Abstand"), Text = settings.SpacingText };
-        var bgHex = new TextBox { Header = L("Settings.BgHex", "Hintergrundfarbe (HEX-Code)"), Text = settings.BackgroundHex };
-        var textHex = new TextBox { Header = L("Settings.TextHex", "Schriftfarbe (HEX-Code)"), Text = settings.MetadataHex };
-        var exportSeparate = new CheckBox { Content = L("Settings.ExportSeparate", "Separate Thumbnails exportieren"), IsChecked = settings.ExportSeparateThumbnails };
-        var titleVisible = new CheckBox { Content = L("Settings.ShowTitle", "Titel"), IsChecked = settings.ShowFileName };
+        var columns = new TextBox { Header = L("Settings.Columns"), Text = settings.ColumnsText };
+        var rows = new TextBox { Header = L("Settings.Rows"), Text = settings.RowsText };
+        var width = new TextBox { Header = L("Settings.ThumbWidth"), Text = settings.ThumbnailWidthText };
+        var height = new TextBox { Header = L("Settings.ThumbHeight"), Text = settings.ThumbnailHeightText };
+        var spacing = new TextBox { Header = L("Settings.Spacing"), Text = settings.SpacingText };
+        var bgHex = new TextBox { Header = L("Settings.BgHex"), Text = settings.BackgroundHex };
+        var textHex = new TextBox { Header = L("Settings.TextHex"), Text = settings.MetadataHex };
+        var exportSeparate = new CheckBox { Content = L("Settings.ExportSeparate"), IsChecked = settings.ExportSeparateThumbnails };
+        var titleVisible = new CheckBox { Content = L("Settings.ShowTitle"), IsChecked = settings.ShowFileName };
         var titleFontPx = new TextBox { Text = settings.FileNameFontSize.ToString("0", CultureInfo.InvariantCulture), PlaceholderText = "12" };
-        var durationVisible = new CheckBox { Content = L("Settings.ShowDuration", "Laufzeit"), IsChecked = settings.ShowDuration };
+        var durationVisible = new CheckBox { Content = L("Settings.ShowDuration"), IsChecked = settings.ShowDuration };
         var durationFontPx = new TextBox { Text = settings.DurationFontSize.ToString("0", CultureInfo.InvariantCulture), PlaceholderText = "12" };
-        var timestampVisible = new CheckBox { Content = L("Settings.ShowTimestamp", "Timestamp"), IsChecked = settings.ShowTimestamp };
+        var timestampVisible = new CheckBox { Content = L("Settings.ShowTimestamp"), IsChecked = settings.ShowTimestamp };
         var timestampFontPx = new TextBox { Text = settings.TimestampFontSize.ToString("0", CultureInfo.InvariantCulture), PlaceholderText = "12" };
-        var fileSizeVisible = new CheckBox { Content = L("Settings.ShowFileSize", "Größe"), IsChecked = settings.ShowFileSize };
+        var fileSizeVisible = new CheckBox { Content = L("Settings.ShowFileSize"), IsChecked = settings.ShowFileSize };
         var fileSizeFontPx = new TextBox { Text = settings.FileSizeFontSize.ToString("0", CultureInfo.InvariantCulture), PlaceholderText = "12" };
-        var resolutionVisible = new CheckBox { Content = L("Settings.ShowResolution", "Auflösung"), IsChecked = settings.ShowResolution };
+        var resolutionVisible = new CheckBox { Content = L("Settings.ShowResolution"), IsChecked = settings.ShowResolution };
         var resolutionFontPx = new TextBox { Text = settings.ResolutionFontSize.ToString("0", CultureInfo.InvariantCulture), PlaceholderText = "12" };
-        var bitrateVisible = new CheckBox { Content = L("Settings.ShowBitrate", "Bitrate"), IsChecked = settings.ShowBitrate };
+        var bitrateVisible = new CheckBox { Content = L("Settings.ShowBitrate"), IsChecked = settings.ShowBitrate };
         var bitrateFontPx = new TextBox { Text = settings.BitrateFontSize.ToString("0", CultureInfo.InvariantCulture), PlaceholderText = "12" };
-        var videoCodecVisible = new CheckBox { Content = L("Settings.ShowVideoCodec", "Video-Codec"), IsChecked = settings.ShowVideoCodec };
+        var videoCodecVisible = new CheckBox { Content = L("Settings.ShowVideoCodec"), IsChecked = settings.ShowVideoCodec };
         var videoCodecFontPx = new TextBox { Text = settings.VideoCodecFontSize.ToString("0", CultureInfo.InvariantCulture), PlaceholderText = "12" };
-        var audioCodecVisible = new CheckBox { Content = L("Settings.ShowAudioCodec", "Audio-Codec"), IsChecked = settings.ShowAudioCodec };
+        var audioCodecVisible = new CheckBox { Content = L("Settings.ShowAudioCodec"), IsChecked = settings.ShowAudioCodec };
         var audioCodecFontPx = new TextBox { Text = settings.AudioCodecFontSize.ToString("0", CultureInfo.InvariantCulture), PlaceholderText = "12" };
         var renderConcurrency = new NumberBox
         {
-            Header = L("Settings.RenderConcurrency", "ParallelitÃ¤t"),
+            Header = L("Settings.RenderConcurrency"),
             Minimum = 1,
             Maximum = 8,
             SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact,
@@ -621,17 +623,17 @@ public sealed partial class MainWindow : Window
         var useTwoColumns = dialogWidth >= 900d;
 
         var left = new StackPanel { Spacing = 8 };
-        left.Children.Add(new TextBlock { Text = L("Settings.Layout", "Layout"), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+        left.Children.Add(new TextBlock { Text = L("Settings.Layout"), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
         left.Children.Add(BuildPairRow(columns, rows));
         left.Children.Add(BuildPairRow(width, height));
         left.Children.Add(spacing);
         left.Children.Add(renderConcurrency);
 
         var right = new StackPanel { Spacing = 8 };
-        right.Children.Add(new TextBlock { Text = L("Settings.ColorsExport", "Farben & Export"), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+        right.Children.Add(new TextBlock { Text = L("Settings.ColorsExport"), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
         right.Children.Add(bgHex);
         right.Children.Add(textHex);
-        right.Children.Add(new TextBlock { Text = L("Settings.ExportFormat", "Exportformat") });
+        right.Children.Add(new TextBlock { Text = L("Settings.ExportFormat") });
         right.Children.Add(exportFormat);
         right.Children.Add(exportSeparate);
 
@@ -659,7 +661,7 @@ public sealed partial class MainWindow : Window
         var metadataSection = new StackPanel { Spacing = 8 };
         metadataSection.Children.Add(new TextBlock
         {
-            Text = L("Settings.MetadataPreview", "Metadaten im Vorschaubild"),
+            Text = L("Settings.MetadataPreview"),
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold
         });
 
@@ -727,19 +729,19 @@ public sealed partial class MainWindow : Window
 
         var checkUpdatesButton = new Button
         {
-            Content = L("Main.CheckUpdates", "Auf Updates prÃ¼fen"),
+            Content = L("Main.CheckUpdates"),
             MinWidth = 170,
             HorizontalAlignment = HorizontalAlignment.Left
         };
 
         var cancelButton = new Button
         {
-            Content = L("Settings.Cancel", "Abbrechen"),
+            Content = L("Settings.Cancel"),
             MinWidth = 120
         };
         var applyButton = new Button
         {
-            Content = L("Settings.Apply", "Ãœbernehmen"),
+            Content = L("Settings.Apply"),
             MinWidth = 140
         };
 
@@ -776,7 +778,8 @@ public sealed partial class MainWindow : Window
         var dialog = new ContentDialog
         {
             XamlRoot = root.XamlRoot,
-            Title = L("Settings.Title", "Einstellungen"),
+            FlowDirection = root.FlowDirection,
+            Title = L("Settings.Title"),
             Content = contentHost
         };
         dialog.Resources["ContentDialogMaxWidth"] = dialogWidth;
@@ -890,8 +893,8 @@ public sealed partial class MainWindow : Window
         var hasWidth = !string.IsNullOrWhiteSpace(width.Text);
         var hasHeight = !string.IsNullOrWhiteSpace(height.Text);
 
-        width.PlaceholderText = hasHeight && !hasWidth ? "auto" : "320";
-        height.PlaceholderText = hasWidth && !hasHeight ? "auto" : "180";
+        width.PlaceholderText = hasHeight && !hasWidth ? L("settings.auto") : "320";
+        height.PlaceholderText = hasWidth && !hasHeight ? L("settings.auto") : "180";
     }
 
     [ComImport]

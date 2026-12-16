@@ -87,13 +87,15 @@ public static class ContactSheetRenderer
 
     private static void DrawHeader(Graphics graphics, VideoMetadata metadata, string fileName, AppSettings settings, int leftPadding, int topY)
     {
-        var labelDuration = IsGermanUi() ? "Dauer" : "Duration";
-        var labelSize = IsGermanUi() ? "Größe" : "Size";
-        var labelResolution = IsGermanUi() ? "Auflösung" : "Resolution";
-        var labelBitrate = "Bitrate";
-        var labelVideo = "Video";
-        var labelAudio = "Audio";
-        var unknownValue = IsGermanUi() ? "unbekannt" : "unknown";
+        using var direction = new StringFormat();
+        if (Localizer.IsRightToLeft) direction.FormatFlags |= StringFormatFlags.DirectionRightToLeft;
+        void DrawText(string text, Font font, Brush brush, PointF point)
+        {
+            if (Localizer.IsRightToLeft) point.X = graphics.VisibleClipBounds.Right - point.X;
+            graphics.DrawString(text, font, brush, point, direction);
+        }
+
+        var unknownValue = Localizer.Get("Render.Value.Unknown");
         const float secondColumnGapPx = 150f;
 
         using var titleBrush = new SolidBrush(Color.White);
@@ -111,14 +113,14 @@ public static class ContactSheetRenderer
         {
             var titleText = Path.GetFileName(fileName);
             var titleSize = graphics.MeasureString(titleText, titleFont);
-            graphics.DrawString(titleText, titleFont, titleBrush, new PointF(leftPadding, y));
+            DrawText(titleText, titleFont, titleBrush, new PointF(leftPadding, y));
             y += (int)Math.Ceiling(titleSize.Height) + 6;
         }
 
-        var durationText = settings.ShowDuration ? $"{labelDuration}: {FormatDuration(metadata.Duration)}" : null;
-        var fileSizeText = settings.ShowFileSize ? $"{labelSize}: {FormatFileSize(metadata.FileSizeBytes)}" : null;
-        var resolutionText = settings.ShowResolution ? $"{labelResolution}: {Math.Max(metadata.Width, 0)} x {Math.Max(metadata.Height, 0)}" : null;
-        var bitrateText = settings.ShowBitrate ? $"{labelBitrate}: {FormatBitrate(metadata.BitrateBitsPerSecond, unknownValue)}" : null;
+        var durationText = settings.ShowDuration ? Localizer.Label("Render.Label.Duration", FormatDuration(metadata.Duration)) : null;
+        var fileSizeText = settings.ShowFileSize ? Localizer.Label("Render.Label.Size", FormatFileSize(metadata.FileSizeBytes)) : null;
+        var resolutionText = settings.ShowResolution ? Localizer.Label("Render.Label.Resolution", $"{Math.Max(metadata.Width, 0)} × {Math.Max(metadata.Height, 0)}") : null;
+        var bitrateText = settings.ShowBitrate ? Localizer.Label("Render.Label.Bitrate", FormatBitrate(metadata.BitrateBitsPerSecond, unknownValue)) : null;
 
         var firstColumnWidth = 0f;
         if (!string.IsNullOrWhiteSpace(durationText))
@@ -138,14 +140,14 @@ public static class ContactSheetRenderer
             var line2Height = 0f;
             if (!string.IsNullOrWhiteSpace(durationText))
             {
-                graphics.DrawString(durationText, durationFont, metaBrush, new PointF(leftPadding, y));
+                DrawText(durationText, durationFont, metaBrush, new PointF(leftPadding, y));
                 line2Height = Math.Max(line2Height, graphics.MeasureString(durationText, durationFont).Height);
             }
 
             if (!string.IsNullOrWhiteSpace(fileSizeText))
             {
                 var fileSizeX = !string.IsNullOrWhiteSpace(durationText) ? secondColumnX : leftPadding;
-                graphics.DrawString(fileSizeText, fileSizeFont, metaBrush, new PointF(fileSizeX, y));
+                DrawText(fileSizeText, fileSizeFont, metaBrush, new PointF(fileSizeX, y));
                 line2Height = Math.Max(line2Height, graphics.MeasureString(fileSizeText, fileSizeFont).Height);
             }
 
@@ -157,14 +159,14 @@ public static class ContactSheetRenderer
             var line3Height = 0f;
             if (!string.IsNullOrWhiteSpace(resolutionText))
             {
-                graphics.DrawString(resolutionText, resolutionFont, metaBrush, new PointF(leftPadding, y));
+                DrawText(resolutionText, resolutionFont, metaBrush, new PointF(leftPadding, y));
                 line3Height = Math.Max(line3Height, graphics.MeasureString(resolutionText, resolutionFont).Height);
             }
 
             if (!string.IsNullOrWhiteSpace(bitrateText))
             {
                 var bitrateX = !string.IsNullOrWhiteSpace(resolutionText) ? secondColumnX : leftPadding;
-                graphics.DrawString(bitrateText, bitrateFont, metaBrush, new PointF(bitrateX, y));
+                DrawText(bitrateText, bitrateFont, metaBrush, new PointF(bitrateX, y));
                 line3Height = Math.Max(line3Height, graphics.MeasureString(bitrateText, bitrateFont).Height);
             }
 
@@ -173,8 +175,8 @@ public static class ContactSheetRenderer
 
         if (settings.ShowVideoCodec)
         {
-            var videoText = $"{labelVideo}: {FormatCodec(metadata.VideoCodec, unknownValue)}";
-            graphics.DrawString(videoText, videoCodecFont, metaBrush, new PointF(leftPadding, y));
+            var videoText = Localizer.Label("Render.Label.Video", FormatCodec(metadata.VideoCodec, unknownValue));
+            DrawText(videoText, videoCodecFont, metaBrush, new PointF(leftPadding, y));
             var line4Size = graphics.MeasureString(videoText, videoCodecFont);
             y += (int)Math.Ceiling(line4Size.Height) + 4;
         }
@@ -187,8 +189,8 @@ public static class ContactSheetRenderer
 
             foreach (var codec in audioCodecs)
             {
-                var audioText = $"{labelAudio}: {FormatCodec(codec, unknownValue)}";
-                graphics.DrawString(audioText, audioCodecFont, metaBrush, new PointF(leftPadding, y));
+                var audioText = Localizer.Label("Render.Label.Audio", FormatCodec(codec, unknownValue));
+                DrawText(audioText, audioCodecFont, metaBrush, new PointF(leftPadding, y));
                 var lineSize = graphics.MeasureString(audioText, audioCodecFont);
                 y += (int)Math.Ceiling(lineSize.Height) + 4;
             }
@@ -243,7 +245,8 @@ public static class ContactSheetRenderer
             for (var column = 0; column < settings.Columns; column++)
             {
                 var index = row * settings.Columns + column;
-                var x = leftPadding + column * (thumbWidth + settings.Spacing);
+                var displayColumn = Localizer.IsRightToLeft ? settings.Columns - 1 - column : column;
+                var x = leftPadding + displayColumn * (thumbWidth + settings.Spacing);
                 var y = topPadding + row * (thumbHeight + settings.Spacing);
                 var target = new Rectangle(x, y, thumbWidth, thumbHeight);
 
@@ -381,7 +384,7 @@ public static class ContactSheetRenderer
             suffix += 1;
         }
 
-        return $"{value:0.##} {suffixes[suffix]}";
+        return string.Create(CultureInfo.CurrentUICulture, $"{value:0.##} {suffixes[suffix]}");
     }
 
     private static string FormatBitrate(long bitrateBitsPerSecond, string unknownText)
@@ -394,10 +397,10 @@ public static class ContactSheetRenderer
         var kbps = bitrateBitsPerSecond / 1000d;
         if (kbps >= 1000d)
         {
-            return string.Create(CultureInfo.InvariantCulture, $"{kbps / 1000d:0.##} Mbps");
+            return Localizer.Format("metadata.megabits", kbps / 1000d);
         }
 
-        return string.Create(CultureInfo.InvariantCulture, $"{kbps:0} kbps");
+        return Localizer.Format("metadata.kilobits", kbps);
     }
 
     private static string FormatCodec(string? codecName, string unknownText)
@@ -408,11 +411,6 @@ public static class ContactSheetRenderer
         }
 
         return codecName.Trim();
-    }
-
-    private static bool IsGermanUi()
-    {
-        return string.Equals(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName, "de", StringComparison.OrdinalIgnoreCase);
     }
 
     private static Bitmap CreatePlaceholderThumbnail(int width, int height)

@@ -4,7 +4,7 @@ namespace ThumbnailGridStudio.WinUI.Models;
 
 public sealed class VideoItem : ObservableObject
 {
-    private string _statusText = "Bereit";
+    private string _statusText = ThumbnailGridStudio.WinUI.Services.Localizer.Get("View.Status.Ready");
     private string? _outputPath;
 
     public required string FilePath { get; init; }

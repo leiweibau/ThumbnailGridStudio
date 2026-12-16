@@ -7,6 +7,8 @@ using System.Text.Json.Serialization;
 
 namespace ThumbnailGridStudio.WinUI.Services;
 
+internal sealed class UnsupportedVideoException(string key) : InvalidOperationException(Localizer.Get(key));
+
 public sealed record VideoMetadata(
     TimeSpan Duration,
     int Width,
@@ -75,7 +77,7 @@ public sealed class VideoProcessingService
         var payload = JsonSerializer.Deserialize<FfprobePayload>(
             stdout,
             new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
-                      ?? throw new InvalidOperationException("ffprobe JSON konnte nicht gelesen werden.");
+                      ?? throw new InvalidOperationException(Localizer.Get("error.unreadable_video"));
 
         var videoStream = payload.Streams.FirstOrDefault(stream =>
             string.Equals(stream.CodecType, "video", StringComparison.OrdinalIgnoreCase));
@@ -85,7 +87,7 @@ public sealed class VideoProcessingService
 
         if (videoStream is null)
         {
-            throw new InvalidOperationException("No video stream found.");
+            throw new UnsupportedVideoException("Error.NoVideo");
         }
 
         var width = (int)Math.Round(videoStream.Width ?? 0);
@@ -97,7 +99,7 @@ public sealed class VideoProcessingService
         }
         if (seconds <= 0)
         {
-            throw new InvalidOperationException("Unsupported media type: missing valid video duration.");
+            throw new UnsupportedVideoException("Error.Duration");
         }
 
         var bitrate = ParseBitrateBitsPerSecond(payload.Format?.BitRate);
@@ -179,7 +181,7 @@ public sealed class VideoProcessingService
 
             if (frames.Count == 0)
             {
-                throw new InvalidOperationException("Keine Thumbnails erzeugt.");
+                throw new InvalidOperationException(Localizer.Get("error.no_thumbnails"));
             }
 
             return frames;
@@ -279,7 +281,7 @@ public sealed class VideoProcessingService
                 throw new OperationCanceledException(cancellationToken);
             }
 
-            throw new TimeoutException($"{Path.GetFileName(executable)} exceeded the {timeout.TotalSeconds:0}-second timeout.");
+            throw new TimeoutException(Localizer.Format("cli.error.timeout", timeout.TotalSeconds, Path.GetFileName(executable)));
         }
 
         var stdout = await stdOutTask.ConfigureAwait(false);
@@ -287,7 +289,7 @@ public sealed class VideoProcessingService
 
         if (process.ExitCode != 0)
         {
-            var errorText = string.IsNullOrWhiteSpace(stderr) ? $"Exit code {process.ExitCode}" : stderr.Trim();
+            var errorText = string.IsNullOrWhiteSpace(stderr) ? Localizer.Format("cli.error.command_failed", Path.GetFileName(executable), process.ExitCode) : stderr.Trim();
             throw new InvalidOperationException(errorText);
         }
 

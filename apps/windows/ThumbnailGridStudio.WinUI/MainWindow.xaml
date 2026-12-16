@@ -201,7 +201,6 @@
                                     Visibility="{x:Bind BoolToVisibility(ViewModel.HasPreview), Mode=OneWay}" />
                                 <TextBlock
                                     x:Name="NoPreviewText"
-                                    Text="Keine Vorschau"
                                     HorizontalAlignment="Center"
                                     VerticalAlignment="Center"
                                     Foreground="#9FA4AD"

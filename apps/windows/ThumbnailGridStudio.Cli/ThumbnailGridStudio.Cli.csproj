@@ -8,13 +8,15 @@
     <UseSystemDrawing>true</UseSystemDrawing>
     <AssemblyName>ThumbnailGridStudio-cli</AssemblyName>
     <RootNamespace>ThumbnailGridStudio.Cli</RootNamespace>
-    <Version>1.4.0</Version>
-    <AssemblyVersion>1.4.0.0</AssemblyVersion>
-    <FileVersion>1.4.0.0</FileVersion>
-    <InformationalVersion>1.4.0</InformationalVersion>
+    <Version>1.5.0</Version>
+    <AssemblyVersion>1.5.0.0</AssemblyVersion>
+    <FileVersion>1.5.0.0</FileVersion>
+    <InformationalVersion>1.5.0</InformationalVersion>
   </PropertyGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="..\Localization\*.json" LogicalName="Localization.%(Filename).json" WithCulture="false" />
+    <Compile Include="..\ThumbnailGridStudio.WinUI\Services\Localizer.cs" Link="Shared\Services\Localizer.cs" />
     <Compile Include="..\ThumbnailGridStudio.WinUI\Helpers\ObservableObject.cs" Link="Shared\Helpers\ObservableObject.cs" />
     <Compile Include="..\ThumbnailGridStudio.WinUI\Models\AppSettings.cs" Link="Shared\Models\AppSettings.cs" />
     <Compile Include="..\ThumbnailGridStudio.WinUI\Services\FfmpegService.cs" Link="Shared\Services\FfmpegService.cs" />

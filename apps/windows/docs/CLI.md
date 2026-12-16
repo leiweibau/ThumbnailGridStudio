@@ -2,6 +2,16 @@
 
 `ThumbnailGridStudio-cli` renders thumbnail grids from video files using the same settings model as the WinUI app.
 
+Help, application messages and contact sheet labels use the first nonempty value of
+`LC_ALL`, `LC_MESSAGES` and `LANG`, then the Windows UI language. Unsupported
+languages, `C` and `POSIX` use English. Output is UTF-8. Option names and accepted
+values stay the same in every language. For example, in PowerShell:
+
+```powershell
+$env:LC_ALL = 'zh_CN.UTF-8'
+ThumbnailGridStudio-cli --help
+```
+
 ## Location
 
 - Published executable: `apps/windows/dist/Thumbnail Grid Studio/cli/ThumbnailGridStudio-cli.exe`

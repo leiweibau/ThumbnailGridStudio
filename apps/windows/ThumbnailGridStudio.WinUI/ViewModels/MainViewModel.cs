@@ -115,7 +115,7 @@ public sealed class MainViewModel : ObservableObject
     }
 
     public bool HasPreview => PreviewImage is not null;
-    public string SelectedTitle => SelectedVideo?.FileName ?? Localizer.Get("View.PreviewFallbackTitle", "Vorschau");
+    public string SelectedTitle => SelectedVideo?.FileName ?? Localizer.Get("View.PreviewFallbackTitle");
     public string SelectedDuration => SelectedVideo?.DurationText ?? "00:00";
     public string SelectedFileSize => SelectedVideo?.FileSizeText ?? "0 KB";
     public string SelectedResolution => SelectedVideo?.ResolutionText ?? "0 x 0 px";
@@ -176,7 +176,7 @@ public sealed class MainViewModel : ObservableObject
                     }
                     catch (Exception ex)
                     {
-                        var unsupported = IsUnsupportedImportError(ex.Message);
+                        var unsupported = ex is UnsupportedVideoException || IsUnsupportedImportError(ex.Message);
                         return new ImportResult(entry.path, null, ex.Message, unsupported);
                     }
                 },
@@ -218,7 +218,7 @@ public sealed class MainViewModel : ObservableObject
                     {
                         LastError = string.Format(
                             CultureInfo.CurrentCulture,
-                            Localizer.Get("View.Error.ImportFailed", "Import fehlgeschlagen ({0}): {1}"),
+                            Localizer.Get("View.Error.ImportFailed"),
                             Path.GetFileName(result.Path),
                             result.Error);
                     }
@@ -230,9 +230,7 @@ public sealed class MainViewModel : ObservableObject
                 var summary = FormatUnsupportedExtensionSummary(unsupportedExtensionCounts);
                 LastError = string.Format(
                     CultureInfo.CurrentCulture,
-                    Localizer.Get(
-                        "View.Error.UnsupportedExtensions",
-                        "Folgende Dateiendungen wurden wegen fehlender Unterstützung nicht importiert: {0}"),
+                    Localizer.Get("View.Error.UnsupportedExtensions"),
                     summary);
             }
         }
@@ -270,7 +268,7 @@ public sealed class MainViewModel : ObservableObject
 
             foreach (var item in snapshot)
             {
-                item.StatusText = Localizer.Get("View.Status.Waiting", "Wartet...");
+                item.StatusText = Localizer.Get("View.Status.Waiting");
             }
 
             await RollingTaskPool.MapAsync(
@@ -337,7 +335,7 @@ public sealed class MainViewModel : ObservableObject
         foreach (var item in Videos)
         {
             item.OutputPath = null;
-            item.StatusText = Localizer.Get("View.Status.Ready", "Bereit");
+            item.StatusText = Localizer.Get("View.Status.Ready");
         }
 
         if (resetSelectionToStartupPlaceholder && SelectedVideo is not null)
@@ -356,7 +354,7 @@ public sealed class MainViewModel : ObservableObject
         AppSettings renderSettings,
         CancellationToken cancellationToken)
     {
-        RunOnUi(() => item.StatusText = Localizer.Get("View.Status.Rendering", "Render läuft..."));
+        RunOnUi(() => item.StatusText = Localizer.Get("View.Status.Rendering"));
 
         List<ThumbnailFrame>? thumbnails = null;
         string? separateThumbnailDirectory = null;
@@ -412,7 +410,7 @@ public sealed class MainViewModel : ObservableObject
                 item.OutputPath = output;
                 item.StatusText = string.Format(
                     CultureInfo.CurrentCulture,
-                    Localizer.Get("View.Status.Exported", "Exportiert: {0}"),
+                    Localizer.Get("View.Status.Exported"),
                     Path.GetFileName(output));
                 if (SelectedVideo?.FilePath.Equals(item.FilePath, StringComparison.OrdinalIgnoreCase) == true)
                 {
@@ -451,11 +449,11 @@ public sealed class MainViewModel : ObservableObject
             {
                 item.StatusText = string.Format(
                     CultureInfo.CurrentCulture,
-                    Localizer.Get("View.Status.Error", "Fehler: {0}"),
+                    Localizer.Get("View.Status.Error"),
                     ex.Message);
                 LastError = string.Format(
                     CultureInfo.CurrentCulture,
-                    Localizer.Get("View.Error.ExportFailed", "Export fehlgeschlagen ({0}): {1}"),
+                    Localizer.Get("View.Error.ExportFailed"),
                     item.FileName,
                     ex.Message);
             });
@@ -567,7 +565,7 @@ public sealed class MainViewModel : ObservableObject
             }
 
             var renderSettings = Settings.CreateRenderSnapshot();
-            var title = item?.FileName ?? Localizer.Get("View.PreviewFallbackTitle", "Vorschau");
+            var title = item?.FileName ?? Localizer.Get("View.PreviewFallbackTitle");
             var duration = item?.Duration ?? TimeSpan.Zero;
             var fileSizeBytes = item?.FileSizeBytes ?? 0;
             var width = item?.Width ?? 0;
@@ -728,9 +726,7 @@ public sealed class MainViewModel : ObservableObject
             return false;
         }
 
-        return error.Contains("No video stream found.", StringComparison.OrdinalIgnoreCase)
-            || error.Contains("missing valid video duration", StringComparison.OrdinalIgnoreCase)
-            || error.Contains("Invalid data found when processing input", StringComparison.OrdinalIgnoreCase)
+        return error.Contains("Invalid data found when processing input", StringComparison.OrdinalIgnoreCase)
             || error.Contains("could not find codec parameters", StringComparison.OrdinalIgnoreCase)
             || error.Contains("unsupported", StringComparison.OrdinalIgnoreCase);
     }
@@ -739,7 +735,7 @@ public sealed class MainViewModel : ObservableObject
     {
         var ext = Path.GetExtension(path);
         var normalized = string.IsNullOrWhiteSpace(ext)
-            ? Localizer.Get("View.Error.NoExtension", "(ohne Endung)")
+            ? Localizer.Get("View.Error.NoExtension")
             : ext.TrimStart('.').ToLowerInvariant();
 
         if (!target.TryAdd(normalized, 1))
@@ -754,7 +750,7 @@ public sealed class MainViewModel : ObservableObject
             .OrderBy(kvp => kvp.Key, StringComparer.CurrentCultureIgnoreCase)
             .Select(kvp => string.Format(
                 CultureInfo.CurrentCulture,
-                Localizer.Get("View.Error.ExtensionCountItem", "{0}x {1}"),
+                Localizer.Get("View.Error.ExtensionCountItem"),
                 kvp.Value,
                 kvp.Key));
         return string.Join(", ", ordered);
