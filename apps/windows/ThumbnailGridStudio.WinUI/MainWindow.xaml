@@ -8,8 +8,7 @@
         AllowDrop="True"
         DragOver="RootDragOver"
         Drop="RootDrop"
-        RequestedTheme="Dark"
-        Background="#121212">
+        Background="{ThemeResource SolidBackgroundFillColorBaseBrush}">
         <Grid.RowDefinitions>
             <RowDefinition Height="46" />
             <RowDefinition Height="*" />
@@ -18,8 +17,8 @@
         <Border
             x:Name="CustomTitleBar"
             Grid.Row="0"
-            Background="#1D1D1F"
-            BorderBrush="#313136"
+            Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
+            BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
             BorderThickness="0,0,0,1">
             <Grid>
                 <TextBlock
@@ -59,7 +58,7 @@
                         IsEnabled="{x:Bind ViewModel.CanExport, Mode=OneWay}">
                         <PathIcon
                             Data="M 2 1 L 2 15 L 14 8 Z"
-                            Foreground="#2ECC71"
+                            Foreground="{ThemeResource SystemFillColorSuccessBrush}"
                             Width="16"
                             Height="16" />
                     </Button>
@@ -74,8 +73,8 @@
 
             <Border
                 Grid.Column="0"
-                Background="#2D2D30"
-                BorderBrush="#3A3A40"
+                Background="{ThemeResource LayerFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
                 BorderThickness="0,0,1,0">
                 <Grid>
                     <Grid.RowDefinitions>
@@ -98,7 +97,7 @@
                         <TextBlock
                             Text="{x:Bind ViewModel.ProgressText, Mode=OneWay}"
                             FontSize="12"
-                            Foreground="#BDBDBD"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                             />
                     </StackPanel>
 
@@ -120,12 +119,12 @@
                                     <TextBlock
                                         Text="{x:Bind FileSizeText}"
                                         FontSize="11"
-                                        Foreground="#BFBFBF"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                         TextTrimming="CharacterEllipsis" />
                                     <TextBlock
                                         Text="{x:Bind StatusText}"
                                         FontSize="11"
-                                        Foreground="#8F8F8F"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                         TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
                             </DataTemplate>
@@ -135,7 +134,7 @@
                     <Border
                         Grid.Row="2"
                         Padding="10,8"
-                        BorderBrush="#3A3A40"
+                        BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
                         BorderThickness="0,1,0,0">
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="10">
                             <Button
@@ -178,7 +177,7 @@
 
             <Grid Grid.Column="1" Margin="18">
                 <Border
-                    Background="#2A2B2F"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                     CornerRadius="12"
                     Padding="12">
                     <Grid>
@@ -191,9 +190,9 @@
                             Grid.Row="0"
                             Margin="0,0,0,8"
                             CornerRadius="10"
-                            BorderBrush="#3B3E46"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                             BorderThickness="1"
-                            Background="#1D212A">
+                            Background="{ThemeResource SolidBackgroundFillColorSecondaryBrush}">
                             <Grid>
                                 <Image
                                     Stretch="Uniform"
@@ -203,7 +202,7 @@
                                     x:Name="NoPreviewText"
                                     HorizontalAlignment="Center"
                                     VerticalAlignment="Center"
-                                    Foreground="#9FA4AD"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                     FontSize="16"
                                     Visibility="{x:Bind BoolToVisibilityInverse(ViewModel.HasPreview), Mode=OneWay}" />
                             </Grid>
@@ -212,7 +211,7 @@
                         <TextBlock
                             Grid.Row="1"
                             Text="{x:Bind ViewModel.LastError, Mode=OneWay}"
-                            Foreground="#FF907B"
+                            Foreground="{ThemeResource SystemFillColorCriticalBrush}"
                             TextWrapping="WrapWholeWords"
                             Visibility="{x:Bind StringToVisibility(ViewModel.LastError), Mode=OneWay}" />
                     </Grid>

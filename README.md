@@ -30,7 +30,7 @@ The repository contains two native implementations:
   </tr>
   <tr>
     <td width="50%"><img src="./apps/macos/screen-light.png" alt="Thumbnail Grid Studio on macOS in light mode" /><br />Light mode</td>
-    <td width="50%"></td>
+    <td width="50%"><img src="./apps/windows/screen-light.png" alt="Thumbnail Grid Studio on Windows in light mode" /><br />Light mode</td>
   </tr>
 </table>
 

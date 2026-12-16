@@ -18,6 +18,7 @@ public static class ContactSheetRenderer
         string videoCodec,
         IReadOnlyList<string> audioCodecs,
         AppSettings settings,
+        bool lightPlaceholder,
         string outputPath)
     {
         var count = Math.Max(settings.Columns * settings.Rows, 1);
@@ -25,9 +26,9 @@ public static class ContactSheetRenderer
         var frames = new List<ThumbnailFrame>(count);
         try
         {
+            using var placeholder = CreatePlaceholderThumbnail(thumbSize.Width, thumbSize.Height, lightPlaceholder);
             for (var i = 0; i < count; i++)
             {
-                using var placeholder = CreatePlaceholderThumbnail(thumbSize.Width, thumbSize.Height);
                 frames.Add(new ThumbnailFrame(placeholder, TimeSpan.FromSeconds(i * 10)));
             }
 
@@ -40,7 +41,7 @@ public static class ContactSheetRenderer
                 VideoCodec: videoCodec,
                 AudioCodecs: audioCodecs ?? Array.Empty<string>());
 
-            RenderAndSave(metadata, title, frames, settings, outputPath);
+            RenderAndSave(metadata, title, frames, settings, outputPath, lightPlaceholder);
         }
         finally
         {
@@ -56,7 +57,8 @@ public static class ContactSheetRenderer
         string fileName,
         IReadOnlyList<ThumbnailFrame> thumbnails,
         AppSettings settings,
-        string outputPath)
+        string outputPath,
+        bool lightPlaceholder = false)
     {
         var horizontalPadding = 28;
         var verticalPadding = 28;
@@ -74,18 +76,19 @@ public static class ContactSheetRenderer
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
         graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
         graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
-        graphics.Clear(ParseHexColor(settings.BackgroundHex, Color.FromArgb(31, 33, 38)));
+        var lightCanvas = lightPlaceholder && settings.BackgroundHex == "1F2126" && settings.MetadataHex == "FFFFFF";
+        graphics.Clear(lightCanvas ? Color.White : ParseHexColor(settings.BackgroundHex, Color.FromArgb(31, 33, 38)));
 
         var headerTop = verticalPadding;
         var gridTop = verticalPadding + headerHeight + metadataToGridGap;
-        DrawHeader(graphics, metadata, fileName, settings, horizontalPadding, headerTop);
-        DrawGrid(graphics, thumbnails, settings, horizontalPadding, gridTop, thumbWidth, thumbHeight);
+        DrawHeader(graphics, metadata, fileName, settings, horizontalPadding, headerTop, lightCanvas);
+        DrawGrid(graphics, thumbnails, settings, horizontalPadding, gridTop, thumbWidth, thumbHeight, lightPlaceholder);
 
         var format = settings.ExportFormatIndex == 1 ? ImageFormat.Png : ImageFormat.Jpeg;
         bitmap.Save(outputPath, format);
     }
 
-    private static void DrawHeader(Graphics graphics, VideoMetadata metadata, string fileName, AppSettings settings, int leftPadding, int topY)
+    private static void DrawHeader(Graphics graphics, VideoMetadata metadata, string fileName, AppSettings settings, int leftPadding, int topY, bool lightCanvas)
     {
         using var direction = new StringFormat();
         if (Localizer.IsRightToLeft) direction.FormatFlags |= StringFormatFlags.DirectionRightToLeft;
@@ -98,8 +101,8 @@ public static class ContactSheetRenderer
         var unknownValue = Localizer.Get("Render.Value.Unknown");
         const float secondColumnGapPx = 150f;
 
-        using var titleBrush = new SolidBrush(Color.White);
-        using var metaBrush = new SolidBrush(ParseHexColor(settings.MetadataHex, Color.White));
+        using var titleBrush = new SolidBrush(lightCanvas ? Color.FromArgb(28, 33, 42) : Color.White);
+        using var metaBrush = new SolidBrush(lightCanvas ? Color.FromArgb(55, 63, 76) : ParseHexColor(settings.MetadataHex, Color.White));
         using var titleFont = new Font(FontFamily.GenericSansSerif, settings.FileNameFontSize, FontStyle.Bold);
         using var durationFont = new Font(FontFamily.GenericSansSerif, settings.DurationFontSize, FontStyle.Regular);
         using var fileSizeFont = new Font(FontFamily.GenericSansSerif, settings.FileSizeFontSize, FontStyle.Regular);
@@ -238,7 +241,8 @@ public static class ContactSheetRenderer
         int leftPadding,
         int topPadding,
         int thumbWidth,
-        int thumbHeight)
+        int thumbHeight,
+        bool lightPlaceholder)
     {
         for (var row = 0; row < settings.Rows; row++)
         {
@@ -263,7 +267,7 @@ public static class ContactSheetRenderer
                 DrawCoverImage(graphics, thumbnails[index], target);
                 if (settings.ShowTimestamp)
                 {
-                    DrawTimestampBadge(graphics, thumbnails[index].Timestamp, target, settings.TimestampFontSize);
+                    DrawTimestampBadge(graphics, thumbnails[index].Timestamp, target, settings.TimestampFontSize, lightPlaceholder);
                 }
             }
         }
@@ -283,7 +287,7 @@ public static class ContactSheetRenderer
         graphics.ResetClip();
     }
 
-    private static void DrawTimestampBadge(Graphics graphics, TimeSpan timestamp, Rectangle target, float fontSize)
+    private static void DrawTimestampBadge(Graphics graphics, TimeSpan timestamp, Rectangle target, float fontSize, bool lightPlaceholder)
     {
         var text = FormatDuration(timestamp);
         using var font = new Font(FontFamily.GenericMonospace, fontSize, FontStyle.Bold);
@@ -294,8 +298,8 @@ public static class ContactSheetRenderer
             textSize.Width + 12f,
             textSize.Height + 6f);
 
-        using var badgeBrush = new SolidBrush(Color.FromArgb(150, 0, 0, 0));
-        using var textBrush = new SolidBrush(Color.White);
+        using var badgeBrush = new SolidBrush(lightPlaceholder ? Color.FromArgb(215, 255, 255, 255) : Color.FromArgb(150, 0, 0, 0));
+        using var textBrush = new SolidBrush(lightPlaceholder ? Color.FromArgb(36, 44, 58) : Color.White);
         graphics.FillRectangle(badgeBrush, badge);
         graphics.DrawString(text, font, textBrush, new PointF(badge.X + 6f, badge.Y + 3f));
     }
@@ -413,7 +417,7 @@ public static class ContactSheetRenderer
         return codecName.Trim();
     }
 
-    private static Bitmap CreatePlaceholderThumbnail(int width, int height)
+    private static Bitmap CreatePlaceholderThumbnail(int width, int height, bool light)
     {
         var w = Math.Max(width, 1);
         var h = Math.Max(height, 1);
@@ -425,8 +429,8 @@ public static class ContactSheetRenderer
 
         using var background = new LinearGradientBrush(
             new Rectangle(0, 0, w, h),
-            Color.FromArgb(16, 18, 24),
-            Color.FromArgb(5, 7, 11),
+            light ? Color.FromArgb(237, 241, 247) : Color.FromArgb(16, 18, 24),
+            light ? Color.FromArgb(207, 216, 229) : Color.FromArgb(5, 7, 11),
             90f);
         g.FillRectangle(background, 0, 0, w, h);
 
@@ -434,12 +438,12 @@ public static class ContactSheetRenderer
         gloss.AddEllipse(-w / 3f, -h * 0.9f, w * 1.6f, h * 2.0f);
         using var glossBrush = new PathGradientBrush(gloss)
         {
-            CenterColor = Color.FromArgb(52, 195, 205, 220),
+            CenterColor = light ? Color.FromArgb(210, 255, 255, 255) : Color.FromArgb(52, 195, 205, 220),
             SurroundColors = [Color.FromArgb(0, 195, 205, 220)]
         };
         g.FillPath(glossBrush, gloss);
 
-        using var borderPen = new Pen(Color.FromArgb(38, 255, 255, 255), 1f);
+        using var borderPen = new Pen(light ? Color.FromArgb(42, 63, 79, 101) : Color.FromArgb(38, 255, 255, 255), 1f);
         g.DrawRectangle(borderPen, 0, 0, w - 1, h - 1);
 
         return bitmap;

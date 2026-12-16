@@ -29,6 +29,8 @@ public sealed class MainViewModel : ObservableObject
     private readonly string _previewDirectory;
     private bool _isLoadingSettings;
     private string? _placeholderPreviewKey;
+    private bool _lightPlaceholder;
+    private bool _pendingThemeRefresh;
 
     public MainViewModel()
     {
@@ -84,6 +86,11 @@ public sealed class MainViewModel : ObservableObject
             if (SetProperty(ref _isWorking, value))
             {
                 NotifyUiStateChanged();
+                if (!value && _pendingThemeRefresh)
+                {
+                    _pendingThemeRefresh = false;
+                    TriggerPreviewRefresh();
+                }
             }
         }
     }
@@ -480,6 +487,19 @@ public sealed class MainViewModel : ObservableObject
         return RenderAllAsync(directory);
     }
 
+    public void SetPlaceholderTheme(bool light)
+    {
+        if (_lightPlaceholder == light) return;
+        _lightPlaceholder = light;
+        if (IsWorking)
+        {
+            _pendingThemeRefresh = true;
+            return;
+        }
+
+        TriggerPreviewRefresh();
+    }
+
     private void TriggerPreviewRefresh()
     {
         _previewCts?.Cancel();
@@ -582,6 +602,7 @@ public sealed class MainViewModel : ObservableObject
                 bitrateBitsPerSecond,
                 videoCodec,
                 audioCodecs,
+                _lightPlaceholder,
                 renderSettings);
 
             if (string.Equals(previewKey, _placeholderPreviewKey, StringComparison.Ordinal) && PreviewImage is not null)
@@ -599,6 +620,7 @@ public sealed class MainViewModel : ObservableObject
                 videoCodec,
                 audioCodecs,
                 renderSettings,
+                _lightPlaceholder,
                 previewKey,
                 cancellationToken);
         }
@@ -622,6 +644,7 @@ public sealed class MainViewModel : ObservableObject
         string videoCodec,
         IReadOnlyList<string> audioCodecs,
         AppSettings renderSettings,
+        bool lightPlaceholder,
         string previewKey,
         CancellationToken cancellationToken)
     {
@@ -639,6 +662,7 @@ public sealed class MainViewModel : ObservableObject
                 videoCodec,
                 audioCodecs,
                 renderSettings,
+                lightPlaceholder,
                 previewPath);
         }, cancellationToken);
 
@@ -663,9 +687,11 @@ public sealed class MainViewModel : ObservableObject
         long bitrateBitsPerSecond,
         string videoCodec,
         IReadOnlyList<string> audioCodecs,
+        bool lightPlaceholder,
         AppSettings settings)
     {
         return string.Join('|',
+            lightPlaceholder,
             title,
             duration.Ticks.ToString(CultureInfo.InvariantCulture),
             fileSizeBytes.ToString(CultureInfo.InvariantCulture),

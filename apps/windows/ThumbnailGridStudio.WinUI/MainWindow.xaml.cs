@@ -36,6 +36,8 @@ public sealed partial class MainWindow : Window
         ConfigureCustomTitleBar();
         if (Content is FrameworkElement root)
         {
+            root.ActualThemeChanged += (sender, _) => ViewModel.SetPlaceholderTheme(sender.ActualTheme == ElementTheme.Light);
+            ViewModel.SetPlaceholderTheme(root.ActualTheme == ElementTheme.Light);
             if (Localizer.IsRightToLeft) root.FlowDirection = FlowDirection.RightToLeft;
             root.DataContext = ViewModel;
         }
@@ -79,6 +81,18 @@ public sealed partial class MainWindow : Window
         titleBar.IconShowOptions = IconShowOptions.HideIconAndSystemMenu;
         titleBar.ButtonBackgroundColor = Colors.Transparent;
         titleBar.ButtonInactiveBackgroundColor = Colors.Transparent;
+        // Native caption buttons are outside the XAML theme resource tree.
+        void UpdateCaptionColors()
+        {
+            var foreground = CustomTitleBar.ActualTheme == ElementTheme.Dark ? Colors.White : Colors.Black;
+            titleBar.ButtonForegroundColor = foreground;
+            titleBar.ButtonHoverForegroundColor = foreground;
+            titleBar.ButtonPressedForegroundColor = foreground;
+            titleBar.ButtonInactiveForegroundColor = Windows.UI.Color.FromArgb(153, foreground.R, foreground.G, foreground.B);
+        }
+
+        CustomTitleBar.ActualThemeChanged += (_, _) => UpdateCaptionColors();
+        UpdateCaptionColors();
         appWindow.Changed += (_, _) =>
         {
             DispatcherQueue.TryEnqueue(() =>
@@ -162,6 +176,25 @@ public sealed partial class MainWindow : Window
         _nonClientPointerSource.SetRegionRects(NonClientRegionKind.Caption, captionRects.ToArray());
     }
 
+    private static async Task<ContentDialogResult> ShowDialogAsync(FrameworkElement root, ContentDialog dialog)
+    {
+        // ContentDialog is hosted in a popup outside the main visual tree.
+        dialog.XamlRoot = root.XamlRoot;
+        dialog.FlowDirection = root.FlowDirection;
+        dialog.RequestedTheme = root.ActualTheme;
+        void SyncTheme(FrameworkElement sender, object args) => dialog.RequestedTheme = sender.ActualTheme;
+
+        root.ActualThemeChanged += SyncTheme;
+        try
+        {
+            return await dialog.ShowAsync();
+        }
+        finally
+        {
+            root.ActualThemeChanged -= SyncTheme;
+        }
+    }
+
     private async void AddVideosClick(object sender, RoutedEventArgs e)
     {
         if (Content is not FrameworkElement root)
@@ -171,8 +204,6 @@ public sealed partial class MainWindow : Window
 
         var modeDialog = new ContentDialog
         {
-            XamlRoot = root.XamlRoot,
-            FlowDirection = root.FlowDirection,
             Title = L("Main.AddVideos"),
             Content = L("Import.Question"),
             PrimaryButtonText = L("Import.Files"),
@@ -180,7 +211,7 @@ public sealed partial class MainWindow : Window
             CloseButtonText = L("Settings.Cancel")
         };
 
-        var result = await modeDialog.ShowAsync();
+        var result = await ShowDialogAsync(root, modeDialog);
         var importedPaths = new List<string>();
 
         if (result == ContentDialogResult.Primary)
@@ -514,8 +545,6 @@ public sealed partial class MainWindow : Window
             {
                 var dialog = new ContentDialog
                 {
-                    XamlRoot = root.XamlRoot,
-                    FlowDirection = root.FlowDirection,
                     Title = L("Update.Available.Title"),
                     Content = string.Format(
                         CultureInfo.CurrentCulture,
@@ -526,7 +555,7 @@ public sealed partial class MainWindow : Window
                     CloseButtonText = L("Update.Available.Close")
                 };
 
-                var dialogResult = await dialog.ShowAsync();
+                var dialogResult = await ShowDialogAsync(root, dialog);
                 if (dialogResult == ContentDialogResult.Primary)
                 {
                     await Launcher.LaunchUriAsync(new Uri(result.Release.HtmlUrl));
@@ -536,8 +565,6 @@ public sealed partial class MainWindow : Window
             {
                 var dialog = new ContentDialog
                 {
-                    XamlRoot = root.XamlRoot,
-                    FlowDirection = root.FlowDirection,
                     Title = L("Update.None.Title"),
                     Content = string.Format(
                         CultureInfo.CurrentCulture,
@@ -545,7 +572,7 @@ public sealed partial class MainWindow : Window
                         result.LocalVersion),
                     CloseButtonText = L("common.ok")
                 };
-                await dialog.ShowAsync();
+                await ShowDialogAsync(root, dialog);
             }
         }
         catch (Exception ex)
@@ -557,13 +584,11 @@ public sealed partial class MainWindow : Window
 
             var dialog = new ContentDialog
             {
-                XamlRoot = root.XamlRoot,
-                FlowDirection = root.FlowDirection,
                 Title = L("Update.Error.Title"),
                 Content = ex.Message,
                 CloseButtonText = L("common.ok")
             };
-            await dialog.ShowAsync();
+            await ShowDialogAsync(root, dialog);
         }
     }
 
@@ -777,8 +802,6 @@ public sealed partial class MainWindow : Window
 
         var dialog = new ContentDialog
         {
-            XamlRoot = root.XamlRoot,
-            FlowDirection = root.FlowDirection,
             Title = L("Settings.Title"),
             Content = contentHost
         };
@@ -800,7 +823,7 @@ public sealed partial class MainWindow : Window
             dialog.Hide();
         };
 
-        await dialog.ShowAsync();
+        await ShowDialogAsync(root, dialog);
         if (runUpdateCheck)
         {
             await ShowUpdateCheckAsync();
@@ -867,8 +890,7 @@ public sealed partial class MainWindow : Window
         var pxLabel = new TextBlock
         {
             Text = "px",
-            VerticalAlignment = VerticalAlignment.Center,
-            Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Gray)
+            VerticalAlignment = VerticalAlignment.Center
         };
         row.Children.Add(pxLabel);
         Grid.SetColumn(fontSizeBox, 1);
