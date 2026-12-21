@@ -55,6 +55,31 @@
 "preview.placeholder_title" = "معاينة";
 "preview.generating" = "جارٍ إنشاء المعاينة";
 
+"manual.capture" = "التقاط";
+"manual.play" = "تشغيل";
+"manual.pause" = "إيقاف مؤقت";
+"manual.previous_frame" = "الإطار السابق";
+"manual.next_frame" = "الإطار التالي";
+"manual.seek" = "موضع التشغيل";
+"manual.preparing_video" = "جارٍ تحضير الفيديو…";
+"manual.playback_failed" = "تعذّر تشغيل الفيديو.";
+"manual.cancel" = "إلغاء";
+"manual.reset" = "العودة إلى الوضع التلقائي";
+"manual.apply" = "تطبيق وإغلاق";
+"manual.autofill" = "تعبئة تلقائية";
+"manual.delete" = "حذف الصورة المصغرة";
+"manual.position" = "الموضع";
+"manual.empty" = "فارغ";
+"manual.preview_failed" = "تعذّر إنشاء المعاينة.";
+"manual.no_time_left" = "لم يتبقّ وقت في الفيديو للتعبئة التلقائية.";
+"manual.edit" = "تحرير الصور المصغرة";
+"manual.configured" = "الشبكة اليدوية مفعّلة";
+"manual.title" = "اختيار الصور المصغرة يدويًا";
+"manual.discard_title" = "تجاهل التغييرات؟";
+"manual.discard_message" = "ستفقد التغييرات التي لم تُطبّق على الشبكة.";
+"manual.discard" = "تجاهل";
+"manual.continue" = "متابعة التحرير";
+
 "settings.title" = "الإعدادات";
 "settings.thumbnails" = "الصور المصغرة";
 "settings.columns" = "الأعمدة: %d";

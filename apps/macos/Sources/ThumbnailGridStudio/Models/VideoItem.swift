@@ -33,8 +33,17 @@ final class VideoItem: ObservableObject, Identifiable {
     var videoCodec: String
     var audioCodecs: [String]
 
+    @Published var manualGrid: ManualGrid?
+    var pendingPreviews: [ThumbnailFrame] = []
     @Published var previewImage: NSImage?
     @Published var status: Status = .idle
+    @Published private(set) var previewRevision = 0
+
+    func invalidatePreview() {
+        previewImage = nil
+        if status != .generating { status = .idle }
+        previewRevision += 1
+    }
 
     init(
         url: URL,

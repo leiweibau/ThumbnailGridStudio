@@ -55,6 +55,31 @@
 "preview.placeholder_title" = "Aperçu";
 "preview.generating" = "Génération de l’aperçu";
 
+"manual.capture" = "Capturer";
+"manual.play" = "Lecture";
+"manual.pause" = "Pause";
+"manual.previous_frame" = "Image précédente";
+"manual.next_frame" = "Image suivante";
+"manual.seek" = "Position de lecture";
+"manual.preparing_video" = "Préparation de la vidéo…";
+"manual.playback_failed" = "Impossible de lire la vidéo.";
+"manual.cancel" = "Annuler";
+"manual.reset" = "Revenir au mode automatique";
+"manual.apply" = "Appliquer et fermer";
+"manual.autofill" = "Remplir automatiquement";
+"manual.delete" = "Supprimer la miniature";
+"manual.position" = "Position";
+"manual.empty" = "Vide";
+"manual.preview_failed" = "Impossible de générer l’aperçu.";
+"manual.no_time_left" = "Il ne reste plus de temps dans la vidéo pour le remplissage automatique.";
+"manual.edit" = "Modifier les miniatures";
+"manual.configured" = "Grille manuelle active";
+"manual.title" = "Miniatures manuelles";
+"manual.discard_title" = "Ignorer les modifications ?";
+"manual.discard_message" = "Les modifications non appliquées à la grille seront perdues.";
+"manual.discard" = "Ignorer";
+"manual.continue" = "Continuer la modification";
+
 "settings.title" = "Paramètres";
 "settings.thumbnails" = "Miniatures";
 "settings.columns" = "Colonnes : %d";

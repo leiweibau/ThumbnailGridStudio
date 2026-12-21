@@ -55,6 +55,31 @@
 "preview.placeholder_title" = "Önizleme";
 "preview.generating" = "Önizleme oluşturuluyor";
 
+"manual.capture" = "Kare yakala";
+"manual.play" = "Oynat";
+"manual.pause" = "Duraklat";
+"manual.previous_frame" = "Önceki kare";
+"manual.next_frame" = "Sonraki kare";
+"manual.seek" = "Oynatma konumu";
+"manual.preparing_video" = "Video hazırlanıyor…";
+"manual.playback_failed" = "Video oynatılamadı.";
+"manual.cancel" = "İptal";
+"manual.reset" = "Otomatik moda dön";
+"manual.apply" = "Uygula ve kapat";
+"manual.autofill" = "Otomatik doldur";
+"manual.delete" = "Küçük resmi sil";
+"manual.position" = "Konum";
+"manual.empty" = "Boş";
+"manual.preview_failed" = "Önizleme oluşturulamadı.";
+"manual.no_time_left" = "Otomatik doldurma için videoda süre kalmadı.";
+"manual.edit" = "Küçük resimleri düzenle";
+"manual.configured" = "Manuel ızgara etkin";
+"manual.title" = "Manuel küçük resim seçimi";
+"manual.discard_title" = "Değişiklikler atılsın mı?";
+"manual.discard_message" = "Izgaraya uygulanmamış değişiklikler kaybolacak.";
+"manual.discard" = "Değişiklikleri at";
+"manual.continue" = "Düzenlemeye devam et";
+
 "settings.title" = "Ayarlar";
 "settings.thumbnails" = "Küçük resimler";
 "settings.columns" = "Sütunlar: %d";

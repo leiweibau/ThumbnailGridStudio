@@ -55,6 +55,31 @@
 "preview.placeholder_title" = "Preview";
 "preview.generating" = "Generating preview";
 
+"manual.capture" = "Capture";
+"manual.play" = "Play";
+"manual.pause" = "Pause";
+"manual.previous_frame" = "Previous Frame";
+"manual.next_frame" = "Next Frame";
+"manual.seek" = "Playback Position";
+"manual.preparing_video" = "Preparing video…";
+"manual.playback_failed" = "The video could not be played.";
+"manual.cancel" = "Cancel";
+"manual.reset" = "Reset to Automatic";
+"manual.apply" = "Apply and Close";
+"manual.autofill" = "Autofill";
+"manual.delete" = "Delete Thumbnail";
+"manual.position" = "Position";
+"manual.empty" = "Empty";
+"manual.preview_failed" = "The preview could not be generated.";
+"manual.no_time_left" = "No time left to autofill";
+"manual.edit" = "Edit Thumbnails";
+"manual.configured" = "Manual grid active";
+"manual.title" = "Manual Thumbnails";
+"manual.discard_title" = "Discard changes?";
+"manual.discard_message" = "Unapplied changes to the grid will be lost.";
+"manual.discard" = "Discard";
+"manual.continue" = "Continue Editing";
+
 "settings.title" = "Settings";
 "settings.thumbnails" = "Thumbnails";
 "settings.columns" = "Columns: %d";

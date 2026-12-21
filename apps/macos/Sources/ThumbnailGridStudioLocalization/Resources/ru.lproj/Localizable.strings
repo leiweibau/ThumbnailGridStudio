@@ -55,6 +55,31 @@
 "preview.placeholder_title" = "Предпросмотр";
 "preview.generating" = "Создание предпросмотра";
 
+"manual.capture" = "Сделать снимок";
+"manual.play" = "Воспроизвести";
+"manual.pause" = "Пауза";
+"manual.previous_frame" = "Предыдущий кадр";
+"manual.next_frame" = "Следующий кадр";
+"manual.seek" = "Позиция воспроизведения";
+"manual.preparing_video" = "Подготовка видео…";
+"manual.playback_failed" = "Не удалось воспроизвести видео.";
+"manual.cancel" = "Отмена";
+"manual.reset" = "Вернуться в автоматический режим";
+"manual.apply" = "Применить и закрыть";
+"manual.autofill" = "Автозаполнение";
+"manual.delete" = "Удалить миниатюру";
+"manual.position" = "Позиция";
+"manual.empty" = "Пусто";
+"manual.preview_failed" = "Не удалось создать предпросмотр.";
+"manual.no_time_left" = "До конца видео не осталось времени для автозаполнения.";
+"manual.edit" = "Изменить миниатюры";
+"manual.configured" = "Сетка задана вручную";
+"manual.title" = "Ручной выбор миниатюр";
+"manual.discard_title" = "Отменить изменения?";
+"manual.discard_message" = "Неприменённые изменения сетки будут потеряны.";
+"manual.discard" = "Отменить изменения";
+"manual.continue" = "Продолжить редактирование";
+
 "settings.title" = "Настройки";
 "settings.thumbnails" = "Миниатюры";
 "settings.columns" = "Столбцы: %d";

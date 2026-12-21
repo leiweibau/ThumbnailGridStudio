@@ -55,6 +55,31 @@
 "preview.placeholder_title" = "プレビュー";
 "preview.generating" = "プレビューを生成中";
 
+"manual.capture" = "キャプチャ";
+"manual.play" = "再生";
+"manual.pause" = "一時停止";
+"manual.previous_frame" = "前のフレーム";
+"manual.next_frame" = "次のフレーム";
+"manual.seek" = "再生位置";
+"manual.preparing_video" = "ビデオを準備中…";
+"manual.playback_failed" = "ビデオを再生できませんでした。";
+"manual.cancel" = "キャンセル";
+"manual.reset" = "自動モードに戻す";
+"manual.apply" = "適用して閉じる";
+"manual.autofill" = "自動入力";
+"manual.delete" = "サムネイルを削除";
+"manual.position" = "位置";
+"manual.empty" = "空き";
+"manual.preview_failed" = "プレビューを生成できませんでした。";
+"manual.no_time_left" = "自動入力に使えるビデオの残り時間がありません。";
+"manual.edit" = "サムネイルを編集";
+"manual.configured" = "手動グリッドを使用中";
+"manual.title" = "サムネイルの手動設定";
+"manual.discard_title" = "変更を破棄しますか？";
+"manual.discard_message" = "グリッドに適用していない変更は失われます。";
+"manual.discard" = "破棄";
+"manual.continue" = "編集を続ける";
+
 "settings.title" = "設定";
 "settings.thumbnails" = "サムネイル";
 "settings.columns" = "列: %d";

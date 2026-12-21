@@ -55,6 +55,31 @@
 "preview.placeholder_title" = "预览";
 "preview.generating" = "正在生成预览";
 
+"manual.capture" = "截取";
+"manual.play" = "播放";
+"manual.pause" = "暂停";
+"manual.previous_frame" = "上一帧";
+"manual.next_frame" = "下一帧";
+"manual.seek" = "播放位置";
+"manual.preparing_video" = "正在准备视频…";
+"manual.playback_failed" = "无法播放视频。";
+"manual.cancel" = "取消";
+"manual.reset" = "恢复自动模式";
+"manual.apply" = "应用并关闭";
+"manual.autofill" = "自动填充";
+"manual.delete" = "删除缩略图";
+"manual.position" = "位置";
+"manual.empty" = "空白";
+"manual.preview_failed" = "无法生成预览。";
+"manual.no_time_left" = "视频没有剩余时间可用于自动填充。";
+"manual.edit" = "编辑缩略图";
+"manual.configured" = "已启用手动网格";
+"manual.title" = "手动设置缩略图";
+"manual.discard_title" = "要放弃更改吗？";
+"manual.discard_message" = "尚未应用到网格的更改将丢失。";
+"manual.discard" = "放弃";
+"manual.continue" = "继续编辑";
+
 "settings.title" = "设置";
 "settings.thumbnails" = "缩略图";
 "settings.columns" = "列：%d";

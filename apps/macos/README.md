@@ -14,10 +14,26 @@ The most important capabilities in the current version are:
 - Built-in `ffmpeg` and `ffprobe` for broader format support such as `mkv`, `avi`, and `webm`
 - Universal macOS app bundle for Apple Silicon and Intel
 - Persistent settings across app restarts
-- German and English localization
+- Localized in 13 languages, including Simplified Chinese and Arabic
 - One-click render and export for all loaded videos
 - Light and dark placeholder preview artwork that follows the current macOS appearance
 - Additional CLI tool for batch contact-sheet export
+
+## Manual grids (macOS 2.0)
+
+Select the pencil next to a video to open the editor. Set rows and columns for that video,
+seek or step through the video frame by frame, and select **Capture**. The next empty
+position is selected automatically. Select an existing tile to replace it, or use Delete
+to clear it. **Autofill** fills only empty positions after the latest selected timestamp.
+
+**Apply and Close** requires a complete grid. A green check mark identifies manual grids.
+Reopen the editor to make changes, cancel to keep the previous configuration, or reset
+to automatic selection. Selections last until you remove the video or quit the app.
+
+Manual and automatic grids export together. The export reads the original video in grid
+order, using the global thumbnail size, metadata and separate-image settings. If a video
+cannot play natively, the editor prepares a temporary playback copy. Some codecs require
+a lower-resolution preview without audio. This does not change the source or export.
 
 ## Requirements
 

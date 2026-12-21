@@ -55,6 +55,31 @@
 "preview.placeholder_title" = "पूर्वावलोकन";
 "preview.generating" = "पूर्वावलोकन बनाया जा रहा है";
 
+"manual.capture" = "कैप्चर करें";
+"manual.play" = "चलाएँ";
+"manual.pause" = "रोकें";
+"manual.previous_frame" = "पिछला फ़्रेम";
+"manual.next_frame" = "अगला फ़्रेम";
+"manual.seek" = "प्लेबैक की स्थिति";
+"manual.preparing_video" = "वीडियो तैयार हो रहा है…";
+"manual.playback_failed" = "वीडियो नहीं चल सका।";
+"manual.cancel" = "रद्द करें";
+"manual.reset" = "स्वचालित मोड पर लौटें";
+"manual.apply" = "लागू करके बंद करें";
+"manual.autofill" = "अपने आप भरें";
+"manual.delete" = "थंबनेल हटाएँ";
+"manual.position" = "स्थान";
+"manual.empty" = "खाली";
+"manual.preview_failed" = "पूर्वावलोकन नहीं बन सका।";
+"manual.no_time_left" = "अपने आप भरने के लिए वीडियो में समय नहीं बचा है।";
+"manual.edit" = "थंबनेल संपादित करें";
+"manual.configured" = "मैन्युअल ग्रिड सक्रिय है";
+"manual.title" = "थंबनेल का मैन्युअल चयन";
+"manual.discard_title" = "बदलाव त्यागें?";
+"manual.discard_message" = "ग्रिड पर लागू न किए गए बदलाव खो जाएँगे।";
+"manual.discard" = "त्यागें";
+"manual.continue" = "संपादन जारी रखें";
+
 "settings.title" = "सेटिंग्स";
 "settings.thumbnails" = "थंबनेल";
 "settings.columns" = "कॉलम: %d";

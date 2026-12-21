@@ -55,6 +55,31 @@
 "preview.placeholder_title" = "Vista previa";
 "preview.generating" = "Generando vista previa";
 
+"manual.capture" = "Capturar";
+"manual.play" = "Reproducir";
+"manual.pause" = "Pausar";
+"manual.previous_frame" = "Fotograma anterior";
+"manual.next_frame" = "Fotograma siguiente";
+"manual.seek" = "Posición de reproducción";
+"manual.preparing_video" = "Preparando el vídeo…";
+"manual.playback_failed" = "No se pudo reproducir el vídeo.";
+"manual.cancel" = "Cancelar";
+"manual.reset" = "Volver al modo automático";
+"manual.apply" = "Aplicar y cerrar";
+"manual.autofill" = "Rellenar automáticamente";
+"manual.delete" = "Eliminar miniatura";
+"manual.position" = "Posición";
+"manual.empty" = "Vacía";
+"manual.preview_failed" = "No se pudo generar la vista previa.";
+"manual.no_time_left" = "No queda tiempo de vídeo para el relleno automático";
+"manual.edit" = "Editar miniaturas";
+"manual.configured" = "Cuadrícula manual activa";
+"manual.title" = "Miniaturas manuales";
+"manual.discard_title" = "¿Descartar los cambios?";
+"manual.discard_message" = "Se perderán los cambios que no se hayan aplicado a la cuadrícula.";
+"manual.discard" = "Descartar";
+"manual.continue" = "Seguir editando";
+
 "settings.title" = "Ajustes";
 "settings.thumbnails" = "Miniaturas";
 "settings.columns" = "Columnas: %d";

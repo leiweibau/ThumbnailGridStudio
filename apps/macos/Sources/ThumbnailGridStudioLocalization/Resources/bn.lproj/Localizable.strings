@@ -55,6 +55,31 @@
 "preview.placeholder_title" = "প্রিভিউ";
 "preview.generating" = "প্রিভিউ তৈরি করা হচ্ছে";
 
+"manual.capture" = "ক্যাপচার করুন";
+"manual.play" = "চালান";
+"manual.pause" = "বিরতি দিন";
+"manual.previous_frame" = "আগের ফ্রেম";
+"manual.next_frame" = "পরের ফ্রেম";
+"manual.seek" = "প্লেব্যাকের অবস্থান";
+"manual.preparing_video" = "ভিডিও প্রস্তুত হচ্ছে…";
+"manual.playback_failed" = "ভিডিও চালানো যায়নি।";
+"manual.cancel" = "বাতিল করুন";
+"manual.reset" = "স্বয়ংক্রিয় মোডে ফিরুন";
+"manual.apply" = "প্রয়োগ করে বন্ধ করুন";
+"manual.autofill" = "স্বয়ংক্রিয়ভাবে পূরণ করুন";
+"manual.delete" = "থাম্বনেইল মুছুন";
+"manual.position" = "অবস্থান";
+"manual.empty" = "খালি";
+"manual.preview_failed" = "প্রিভিউ তৈরি করা যায়নি।";
+"manual.no_time_left" = "স্বয়ংক্রিয়ভাবে পূরণের জন্য ভিডিওতে আর সময় নেই।";
+"manual.edit" = "থাম্বনেইল সম্পাদনা করুন";
+"manual.configured" = "ম্যানুয়াল গ্রিড সক্রিয়";
+"manual.title" = "ম্যানুয়ালি থাম্বনেইল নির্বাচন";
+"manual.discard_title" = "পরিবর্তন বাতিল করবেন?";
+"manual.discard_message" = "গ্রিডে প্রয়োগ না করা পরিবর্তনগুলো হারিয়ে যাবে।";
+"manual.discard" = "বাতিল করুন";
+"manual.continue" = "সম্পাদনা চালিয়ে যান";
+
 "settings.title" = "সেটিংস";
 "settings.thumbnails" = "থাম্বনেইল";
 "settings.columns" = "কলাম: %d";

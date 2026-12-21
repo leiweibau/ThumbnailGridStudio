@@ -55,6 +55,31 @@
 "preview.placeholder_title" = "Pré-visualização";
 "preview.generating" = "Gerando pré-visualização";
 
+"manual.capture" = "Capturar";
+"manual.play" = "Reproduzir";
+"manual.pause" = "Pausar";
+"manual.previous_frame" = "Quadro anterior";
+"manual.next_frame" = "Próximo quadro";
+"manual.seek" = "Posição de reprodução";
+"manual.preparing_video" = "Preparando o vídeo…";
+"manual.playback_failed" = "Não foi possível reproduzir o vídeo.";
+"manual.cancel" = "Cancelar";
+"manual.reset" = "Voltar ao modo automático";
+"manual.apply" = "Aplicar e fechar";
+"manual.autofill" = "Preencher automaticamente";
+"manual.delete" = "Excluir miniatura";
+"manual.position" = "Posição";
+"manual.empty" = "Vazia";
+"manual.preview_failed" = "Não foi possível gerar a pré-visualização.";
+"manual.no_time_left" = "Não resta tempo no vídeo para o preenchimento automático.";
+"manual.edit" = "Editar miniaturas";
+"manual.configured" = "Grade manual ativa";
+"manual.title" = "Miniaturas manuais";
+"manual.discard_title" = "Descartar alterações?";
+"manual.discard_message" = "As alterações não aplicadas à grade serão perdidas.";
+"manual.discard" = "Descartar";
+"manual.continue" = "Continuar editando";
+
 "settings.title" = "Configurações";
 "settings.thumbnails" = "Miniaturas";
 "settings.columns" = "Colunas: %d";

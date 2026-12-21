@@ -22,10 +22,42 @@ final class AppViewModel: ObservableObject {
     @Published var isCheckingForUpdates = false
     @Published var lastError: String?
 
-    let settings = AppSettings()
+    let settings: AppSettings
+
+    init(settings: AppSettings = AppSettings()) {
+        self.settings = settings
+    }
+
     private var cachedPlaceholderPreviewKey: String?
     private var cachedPlaceholderPreviewImage: NSImage?
     private var updateWindowController: UpdateWindowController?
+    @Published private var manualEditor: ManualWindowController?
+
+    var isEditing: Bool { manualEditor != nil }
+
+    func editThumbnails(for item: VideoItem) {
+        guard !isRendering, !isEditing else { return }
+        selectedVideoID = item.id
+        let editor = ManualWindowController(
+            item: item,
+            settings: settings,
+            onChange: { [weak self] grid, frames in
+                self?.setManualGrid(grid, for: item, previews: frames)
+            },
+            onClose: { [weak self] in self?.manualEditor = nil }
+        )
+        manualEditor = editor
+        editor.showWindow(nil)
+    }
+
+    func setManualGrid(_ grid: ManualGrid?, for item: VideoItem, previews: [ThumbnailFrame]) {
+        guard !isRendering, grid?.isComplete != false else { return }
+        selectedVideoID = item.id
+        if item.manualGrid == grid, item.previewImage != nil { return }
+        item.manualGrid = grid
+        item.pendingPreviews = previews
+        item.invalidatePreview()
+    }
 
     private let fileSizeFormatter: ByteCountFormatter = {
         let formatter = ByteCountFormatter()
@@ -70,7 +102,7 @@ final class AppViewModel: ObservableObject {
     }
 
     func removeSelected() {
-        guard let selectedVideoID,
+        guard !isEditing, let selectedVideoID,
               let selectedIndex = videos.firstIndex(where: { $0.id == selectedVideoID }) else { return }
 
         videos.remove(at: selectedIndex)
@@ -83,6 +115,7 @@ final class AppViewModel: ObservableObject {
     }
 
     func clearAll() {
+        guard !isEditing else { return }
         videos.removeAll()
         selectedVideoID = nil
     }
@@ -174,7 +207,7 @@ final class AppViewModel: ObservableObject {
     }
 
     func startRendering() async {
-        guard !videos.isEmpty else { return }
+        guard !videos.isEmpty, !isEditing, !isRendering else { return }
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
@@ -209,16 +242,7 @@ final class AppViewModel: ObservableObject {
         cachedPlaceholderPreviewImage = nil
 
         for item in videos {
-            item.previewImage = nil
-            if case .exporting = item.status {
-                item.status = .idle
-            } else if case .exported = item.status {
-                item.status = .idle
-            } else if case .ready = item.status {
-                item.status = .idle
-            } else if case .failed = item.status {
-                item.status = .idle
-            }
+            item.invalidatePreview()
         }
     }
 
@@ -292,7 +316,54 @@ final class AppViewModel: ObservableObject {
         return image
     }
 
-    private func renderAndExportAll(to directory: URL) async {
+    func prepareManualPreview(for item: VideoItem) async {
+        guard let grid = item.manualGrid, item.previewImage == nil, !isRendering else { return }
+        let configuration = RenderConfiguration(settings: settings)
+        let input = RenderJobInput(item)
+        let revision = item.previewRevision
+        let cached = item.pendingPreviews
+        item.pendingPreviews = []
+        do {
+            let image = try await Self.manualPreview(
+                input: input, configuration: configuration, grid: grid, cached: cached
+            )
+            guard !Task.isCancelled, !isRendering, item.previewRevision == revision else { return }
+            item.previewImage = image
+        } catch {
+            guard !Task.isCancelled, !isRendering, item.previewRevision == revision else { return }
+            item.status = .failed(AppStrings.manualPreviewFailed)
+        }
+    }
+
+    nonisolated private static func manualPreview(
+        input: RenderJobInput, configuration: RenderConfiguration, grid: ManualGrid, cached: [ThumbnailFrame]
+    ) async throws -> NSImage {
+        let times = grid.timestamps.compactMap { $0 }
+        let frames: [ThumbnailFrame]
+        if cached.map(\.timestamp) == times {
+            frames = cached
+        } else {
+            frames = try await VideoProcessingService.generateThumbnails(
+                for: input.url, timestamps: times, maxSize: CGSize(width: 320, height: 320)
+            )
+        }
+        try Task.checkCancellation()
+        return ContactSheetRenderer.render(
+            title: input.fileName,
+            durationText: formatDuration(input.duration),
+            resolutionText: formatResolution(input.resolution),
+            fileSizeText: formatFileSize(input.fileSize),
+            bitrateText: formatBitrate(input.bitrateBitsPerSecond),
+            videoCodecText: formatCodec(input.videoCodec),
+            audioCodecTexts: formatAudioCodecs(input.audioCodecs),
+            thumbnails: frames,
+            options: configuration.renderOptions(for: input.resolution, grid: grid),
+            previewLimit: 1600
+        )
+    }
+
+    func renderAndExportAll(to directory: URL) async {
+        guard !isEditing, !isRendering else { return }
         isRendering = true
         isExporting = true
         defer {
@@ -301,21 +372,11 @@ final class AppViewModel: ObservableObject {
         }
 
         let configuration = RenderConfiguration(settings: settings)
-        let inputs = videos.map {
-            RenderJobInput(
-                id: $0.id,
-                url: $0.url,
-                fileName: $0.fileName,
-                duration: $0.duration,
-                fileSize: $0.fileSize,
-                resolution: $0.resolution,
-                bitrateBitsPerSecond: $0.bitrateBitsPerSecond,
-                videoCodec: $0.videoCodec,
-                audioCodecs: $0.audioCodecs
-            )
-        }
+        let inputs = videos.map { RenderJobInput($0) }
+        let revisions = Dictionary(uniqueKeysWithValues: videos.map { ($0.id, $0.previewRevision) })
 
         for item in videos {
+            item.pendingPreviews = []
             item.status = .generating
         }
 
@@ -333,7 +394,9 @@ final class AppViewModel: ObservableObject {
                         item.bitrateBitsPerSecond = metadata.bitrateBitsPerSecond
                         item.videoCodec = metadata.videoCodec
                         item.audioCodecs = metadata.audioCodecs
-                        item.previewImage = image
+                        if revisions[item.id] == item.previewRevision {
+                            item.previewImage = image
+                        }
                         item.status = .exported(targetURL)
                     case .failure(let message):
                         item.status = .failed(message)
@@ -859,13 +922,24 @@ final class AppViewModel: ObservableObject {
             }
 
             let thumbnailSize = configuration.resolvedThumbnailSize(for: resolution)
-            let thumbnails = try await VideoProcessingService.generateThumbnails(
-                for: input.url,
-                duration: duration,
-                count: configuration.columns * configuration.rows,
-                maxSize: thumbnailSize,
-                fullResolutionFrameHandler: fullResolutionFrameHandler
-            )
+            let thumbnails: [ThumbnailFrame]
+            if let grid = input.manualGrid {
+                guard grid.isComplete else { throw VideoProcessingError.noFramesGenerated }
+                thumbnails = try await VideoProcessingService.generateThumbnails(
+                    for: input.url,
+                    timestamps: grid.timestamps.compactMap { $0 },
+                    maxSize: thumbnailSize,
+                    fullResolutionFrameHandler: fullResolutionFrameHandler
+                )
+            } else {
+                thumbnails = try await VideoProcessingService.generateThumbnails(
+                    for: input.url,
+                    duration: duration,
+                    count: configuration.columns * configuration.rows,
+                    maxSize: thumbnailSize,
+                    fullResolutionFrameHandler: fullResolutionFrameHandler
+                )
+            }
 
             let image = ContactSheetRenderer.render(
                 title: input.fileName,
@@ -876,7 +950,7 @@ final class AppViewModel: ObservableObject {
                 videoCodecText: formatCodec(videoCodec),
                 audioCodecTexts: formatAudioCodecs(audioCodecs),
                 thumbnails: thumbnails,
-                options: configuration.renderOptions(for: resolution)
+                options: configuration.renderOptions(for: resolution, grid: input.manualGrid)
             )
 
             try writeImage(image, to: targetURL, format: configuration.exportFormat)
@@ -1041,6 +1115,7 @@ private final class UpdateWindowController: NSWindowController, NSWindowDelegate
 }
 
 private struct RenderJobInput: Sendable {
+    let manualGrid: ManualGrid?
     let id: UUID
     let url: URL
     let fileName: String
@@ -1050,6 +1125,20 @@ private struct RenderJobInput: Sendable {
     let bitrateBitsPerSecond: Int64
     let videoCodec: String
     let audioCodecs: [String]
+
+    @MainActor
+    init(_ item: VideoItem) {
+        manualGrid = item.manualGrid
+        id = item.id
+        url = item.url
+        fileName = item.fileName
+        duration = item.duration
+        fileSize = item.fileSize
+        resolution = item.resolution
+        bitrateBitsPerSecond = item.bitrateBitsPerSecond
+        videoCodec = item.videoCodec
+        audioCodecs = item.audioCodecs
+    }
 }
 
 private struct ImportJobInput: Sendable {
@@ -1131,10 +1220,10 @@ private struct RenderConfiguration: Sendable {
         )
     }
 
-    func renderOptions(for resolution: CGSize) -> ContactSheetRenderOptions {
+    func renderOptions(for resolution: CGSize, grid: ManualGrid?) -> ContactSheetRenderOptions {
         ContactSheetRenderOptions(
-            columns: columns,
-            rows: rows,
+            columns: grid?.columns ?? columns,
+            rows: grid?.rows ?? rows,
             spacing: spacing,
             thumbnailSize: resolvedThumbnailSize(for: resolution),
             backgroundColor: NSColor(

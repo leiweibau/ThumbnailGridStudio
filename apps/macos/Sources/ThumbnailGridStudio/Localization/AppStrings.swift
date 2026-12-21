@@ -65,6 +65,33 @@ enum AppStrings {
     static var audioCodecFontSize: String { text("settings.audio_codec_font_size", defaultValue: "Audio codec font size") }
     static var exportSeparateThumbnails: String { text("settings.export_separate_thumbnails") }
     static var close: String { text("common.close") }
+
+    static var manualCapture: String { text("manual.capture") }
+    static var manualPlay: String { text("manual.play") }
+    static var manualPause: String { text("manual.pause") }
+    static var manualPreviousFrame: String { text("manual.previous_frame") }
+    static var manualNextFrame: String { text("manual.next_frame") }
+    static var manualSeek: String { text("manual.seek") }
+    static var manualPreparingVideo: String { text("manual.preparing_video") }
+    static var manualPlaybackFailed: String { text("manual.playback_failed") }
+    static var manualCancel: String { text("manual.cancel") }
+    static var manualReset: String { text("manual.reset") }
+    static var manualApply: String { text("manual.apply") }
+    static var manualAutofill: String { text("manual.autofill") }
+    static var manualDelete: String { text("manual.delete") }
+    static var manualPosition: String { text("manual.position") }
+    static var manualTimestamp: String { showTimestamp }
+    static var manualEmpty: String { text("manual.empty") }
+    static var manualPreviewFailed: String { text("manual.preview_failed") }
+    static var manualNoTimeLeft: String { text("manual.no_time_left") }
+    static var manualEdit: String { text("manual.edit") }
+    static var manualConfigured: String { text("manual.configured") }
+    static var manualTitle: String { text("manual.title") }
+    static var manualDiscardTitle: String { text("manual.discard_title") }
+    static var manualDiscardMessage: String { text("manual.discard_message") }
+    static var manualDiscard: String { text("manual.discard") }
+    static var manualContinue: String { text("manual.continue") }
+
     static var metadataLabelDuration: String { text("metadata.label.duration", defaultValue: "Duration") }
     static var metadataLabelSize: String { text("metadata.label.size", defaultValue: "Size") }
     static var metadataLabelResolution: String { text("metadata.label.resolution", defaultValue: "Resolution") }

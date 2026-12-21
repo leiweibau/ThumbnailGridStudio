@@ -106,6 +106,106 @@ enum VideoProcessingService {
 
     static func generateThumbnails(
         for url: URL,
+        timestamps: [TimeInterval],
+        maxSize: CGSize,
+        fullResolutionFrameHandler: (@Sendable (Int, ThumbnailFrame) async throws -> Void)? = nil
+    ) async throws -> [ThumbnailFrame] {
+        try Task.checkCancellation()
+        guard !timestamps.isEmpty else { return [] }
+        guard timestamps.allSatisfy({ $0.isFinite && $0 >= 0 && $0 < Double(Int64.max) / 1e9 }) else {
+            throw VideoProcessingError.noFramesGenerated
+        }
+
+        let previewSize = fullResolutionFrameHandler == nil ? maxSize : .zero
+        let generator: AVAssetImageGenerator?
+        if prefersFFmpeg(for: url) {
+            generator = nil
+        } else {
+            let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+            let precise = AVAssetImageGenerator(asset: asset)
+            precise.appliesPreferredTrackTransform = true
+            precise.maximumSize = previewSize
+            precise.requestedTimeToleranceBefore = .zero
+            precise.requestedTimeToleranceAfter = .zero
+            generator = precise
+        }
+        defer { generator?.cancelAllCGImageGeneration() }
+
+        // Stream in slot order: never replay an export callback or retain a grid of originals.
+        var frames: [ThumbnailFrame] = []
+        frames.reserveCapacity(timestamps.count)
+        var previewIndices: [TimeInterval: Int] = [:]
+        for (index, timestamp) in timestamps.enumerated() {
+            try Task.checkCancellation()
+            if let previous = previewIndices[timestamp] {
+                frames.append(frames[previous])
+                continue
+            }
+            let image: NSImage
+            if let generator {
+                do {
+                    // A fractional source PTS must not round back into the previous sample.
+                    let ticks = Int64((timestamp * 1_000_000_000).rounded(.up))
+                    let time = CMTime(value: ticks, timescale: 1_000_000_000)
+                    let result = try await generator.image(at: time)
+                    image = NSImage(cgImage: result.image, size: .zero)
+                } catch {
+                    try Task.checkCancellation()
+                    if error is CancellationError { throw error }
+                    image = try await manualFFmpegImage(for: url, at: timestamp, maxSize: previewSize)
+                }
+            } else {
+                image = try await manualFFmpegImage(for: url, at: timestamp, maxSize: previewSize)
+            }
+            try Task.checkCancellation()
+            let frame = ThumbnailFrame(image: image, timestamp: timestamp)
+            if let fullResolutionFrameHandler {
+                try await fullResolutionFrameHandler(index, frame)
+                try Task.checkCancellation()
+                let preview = resizedImage(image, maximumSize: maxSize)
+                frames.append(ThumbnailFrame(image: preview, timestamp: timestamp))
+            } else {
+                previewIndices[timestamp] = index
+                frames.append(frame)
+            }
+        }
+        return frames
+    }
+
+    private static func manualFFmpegImage(
+        for url: URL, at timestamp: TimeInterval, maxSize: CGSize
+    ) async throws -> NSImage {
+        // Some demuxers round seeks forward. Allow preroll and reject a late first
+        // frame instead of letting fps pad backwards with an unrelated image.
+        let seek = String(format: "%.6f", locale: Locale(identifier: "en_US_POSIX"), max(0, timestamp - 0.25))
+        let target = Int64((timestamp * 1_000_000).rounded())
+        // Put the requested instant at tick zero. Only the first tick is emitted;
+        // rounding up keeps all future frames out of that tick.
+        var filter = "settb=AVTB,setpts=PTS-\(target),select='lte(start_pts,0)',fps=1:start_time=0:round=up"
+        if maxSize.width > 0, maxSize.height > 0 {
+            filter += ",scale=w=\(Int(maxSize.width.rounded())):h=\(Int(maxSize.height.rounded())):force_original_aspect_ratio=decrease"
+        }
+        await ffmpegFrameLimiter.acquire()
+        let data: Data
+        do {
+            try Task.checkCancellation()
+            data = try await runTool("ffmpeg", arguments: [
+                "-loglevel", "error", "-nostdin", "-xerror", "-copyts", "-start_at_zero",
+                "-ss", seek, "-noaccurate_seek", "-i", url.path, "-map", "0:V:0",
+                "-vf", filter, "-frames:v", "1", "-c:v", "bmp", "-f", "image2pipe", "pipe:1"
+            ])
+        } catch {
+            await ffmpegFrameLimiter.release()
+            throw error
+        }
+        await ffmpegFrameLimiter.release()
+        try Task.checkCancellation()
+        guard let image = NSImage(data: data) else { throw VideoProcessingError.noFramesGenerated }
+        return image
+    }
+
+    static func generateThumbnails(
+        for url: URL,
         duration knownDuration: TimeInterval? = nil,
         count: Int,
         maxSize: CGSize,
@@ -444,7 +544,7 @@ enum VideoProcessingService {
     }
 
     @discardableResult
-    private static func runTool(_ launchPath: String, arguments: [String]) async throws -> Data {
+    static func runTool(_ launchPath: String, arguments: [String]) async throws -> Data {
         let captureDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent("ThumbnailGridStudio-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: captureDirectory, withIntermediateDirectories: true)

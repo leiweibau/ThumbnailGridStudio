@@ -125,7 +125,7 @@ private struct ThumbnailFrame {
 }
 
 private enum CLIRunner {
-    private static let cliVersion = "1.5.0"
+    private static let cliVersion = "2.0.0"
 
     @MainActor
     static func run() throws {

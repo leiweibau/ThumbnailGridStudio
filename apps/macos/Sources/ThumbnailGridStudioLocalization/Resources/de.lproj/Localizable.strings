@@ -55,6 +55,31 @@
 "preview.placeholder_title" = "Vorschau";
 "preview.generating" = "Erzeuge Vorschau";
 
+"manual.capture" = "Aufnahme";
+"manual.play" = "Wiedergabe";
+"manual.pause" = "Pause";
+"manual.previous_frame" = "Vorheriges Einzelbild";
+"manual.next_frame" = "Nächstes Einzelbild";
+"manual.seek" = "Wiedergabeposition";
+"manual.preparing_video" = "Video wird vorbereitet …";
+"manual.playback_failed" = "Video konnte nicht wiedergegeben werden.";
+"manual.cancel" = "Abbrechen";
+"manual.reset" = "Auf Automatik zurücksetzen";
+"manual.apply" = "Anwenden und Schließen";
+"manual.autofill" = "Automatisch auffüllen";
+"manual.delete" = "Thumbnail löschen";
+"manual.position" = "Position";
+"manual.empty" = "Leer";
+"manual.preview_failed" = "Vorschau konnte nicht erstellt werden.";
+"manual.no_time_left" = "Keine Restzeit zum Auffüllen";
+"manual.edit" = "Thumbnails bearbeiten";
+"manual.configured" = "Manuelles Grid aktiv";
+"manual.title" = "Manuelle Thumbnails";
+"manual.discard_title" = "Änderungen verwerfen?";
+"manual.discard_message" = "Nicht angewendete Änderungen am Grid gehen verloren.";
+"manual.discard" = "Verwerfen";
+"manual.continue" = "Weiter bearbeiten";
+
 "settings.title" = "Einstellungen";
 "settings.thumbnails" = "Thumbnails";
 "settings.columns" = "Spalten: %d";

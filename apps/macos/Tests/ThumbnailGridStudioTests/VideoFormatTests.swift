@@ -36,6 +36,11 @@ final class VideoFormatTests: XCTestCase {
             XCTAssertGreaterThan(metadata.duration, 0, fixture.name)
             XCTAssertEqual(metadata.videoCodec, "mpeg4", fixture.name)
 
+            let manual = try await VideoProcessingService.generateThumbnails(
+                for: url, timestamps: [0.85, 0, 0.3], maxSize: CGSize(width: 80, height: 45)
+            )
+            XCTAssertEqual(manual.map(\.timestamp), [0.85, 0, 0.3], fixture.name)
+
             let frames = try await VideoProcessingService.generateThumbnails(
                 for: url,
                 duration: metadata.duration,

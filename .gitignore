@@ -1,4 +1,6 @@
 .DS_Store
+/demo/
+/new_feature/
 apps/macos/.build/
 apps/macos/.cache/
 apps/macos/dist/

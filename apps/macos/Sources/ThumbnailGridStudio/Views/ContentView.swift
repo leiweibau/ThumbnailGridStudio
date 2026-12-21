@@ -37,9 +37,12 @@ struct ContentView: View {
                         ForEach(viewModel.videos) { item in
                             VideoRow(
                                 item: item,
-                                fileSize: viewModel.formattedSize(for: item)
-                            )
-                                .tag(item.id)
+                                fileSize: viewModel.formattedSize(for: item),
+                                canEdit: !viewModel.isRendering && !viewModel.isEditing
+                            ) {
+                                viewModel.editThumbnails(for: item)
+                            }
+                            .tag(item.id)
                         }
                     }
 
@@ -55,7 +58,7 @@ struct ContentView: View {
                         SidebarIconButton(
                             systemImage: "trash",
                             helpText: AppStrings.removeSelectionHelp,
-                            isDisabled: viewModel.selectedVideo == nil
+                            isDisabled: viewModel.selectedVideo == nil || viewModel.isEditing
                         ) {
                             viewModel.removeSelected()
                         }
@@ -183,7 +186,7 @@ struct ContentView: View {
             }
         }
         .help(helpText)
-        .disabled(viewModel.videos.isEmpty || viewModel.isRendering || viewModel.isExporting)
+        .disabled(viewModel.videos.isEmpty || viewModel.isRendering || viewModel.isExporting || viewModel.isEditing)
     }
 }
 
@@ -214,21 +217,45 @@ private struct SidebarIconButton: View {
 private struct VideoRow: View {
     @ObservedObject var item: VideoItem
     let fileSize: String
+    let canEdit: Bool
+    let edit: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(item.fileName)
                 .font(.headline)
                 .lineLimit(1)
+                .truncationMode(.middle)
 
-            Text(fileSize)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(fileSize)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
 
-            Text(item.status.label)
-                .font(.caption)
-                .foregroundStyle(statusColor)
-                .lineLimit(1)
+                    Text(item.status.label)
+                        .font(.caption)
+                        .foregroundStyle(statusColor)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 4)
+                Button(action: edit) {
+                    HStack(spacing: 6) {
+                        if item.manualGrid != nil {
+                            Image(systemName: "checkmark.circle.fill")
+                                .foregroundStyle(.white, .green)
+                        }
+                        Image(systemName: "pencil")
+                    }
+                    .font(.system(size: 15, weight: .medium))
+                    .frame(width: 42, height: 22)
+                }
+                .buttonStyle(.bordered)
+                .disabled(!canEdit)
+                .help(AppStrings.manualEdit)
+                .accessibilityLabel(AppStrings.manualEdit)
+                .accessibilityValue(item.manualGrid == nil ? "" : AppStrings.manualConfigured)
+            }
         }
         .padding(.vertical, 4)
     }

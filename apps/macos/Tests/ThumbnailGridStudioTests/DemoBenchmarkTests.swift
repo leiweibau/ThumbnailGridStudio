@@ -3,7 +3,7 @@ import XCTest
 @testable import ThumbnailGridStudio
 
 final class DemoBenchmarkTests: XCTestCase {
-    func testDemoVideoThroughput() async throws {
+    private func demoVideos() throws -> [URL] {
         guard ProcessInfo.processInfo.environment["TGS_RUN_BENCHMARKS"] == "1" else {
             throw XCTSkip("Set TGS_RUN_BENCHMARKS=1 to run demo performance measurements")
         }
@@ -22,6 +22,44 @@ final class DemoBenchmarkTests: XCTestCase {
         ).filter { ["mp4", "mkv", "mov"].contains($0.pathExtension.lowercased()) }
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
         XCTAssertEqual(videos.count, 3)
+        return videos
+    }
+
+    @MainActor
+    func testManualDemoSelection() async throws {
+        for video in try demoVideos() {
+            let player = ManualPlayer()
+            defer { player.stop() }
+            let start = ContinuousClock.now
+            player.load(url: video)
+            let deadline = start + .seconds(90)
+            while player.state == .preparing && ContinuousClock.now < deadline {
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            guard player.state == .ready else { return XCTFail("Playback failed: \(video.pathExtension)") }
+            let ready = ContinuousClock.now
+            var times: [TimeInterval] = []
+            for fraction in [0.8, 0.1, 0.5] {
+                let target = fraction * player.duration
+                player.pauseAndSeek(to: target)
+                while player.seeking && ContinuousClock.now < deadline {
+                    try await Task.sleep(for: .milliseconds(20))
+                }
+                let captured = await player.capture()
+                let time = try XCTUnwrap(captured)
+                XCTAssertEqual(time, target, accuracy: 0.15)
+                times.append(time)
+            }
+            let frames = try await VideoProcessingService.generateThumbnails(
+                for: video, timestamps: times, maxSize: CGSize(width: 320, height: 320)
+            )
+            XCTAssertEqual(frames.map(\.timestamp), times)
+            print("Manual \(video.pathExtension): load=\(start.duration(to: ready)), select+extract=\(ready.duration(to: .now))")
+        }
+    }
+
+    func testDemoVideoThroughput() async throws {
+        let videos = try demoVideos()
 
         let sequentialStart = ContinuousClock.now
         var sequentialResults: [DemoBenchmarkResult] = []

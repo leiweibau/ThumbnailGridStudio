@@ -55,7 +55,8 @@ enum ContactSheetRenderer {
         videoCodecText: String,
         audioCodecTexts: [String],
         thumbnails: [ThumbnailFrame],
-        options: ContactSheetRenderOptions
+        options: ContactSheetRenderOptions,
+        previewLimit: CGFloat? = nil
     ) -> NSImage {
         let horizontalPadding: CGFloat = 28
         let verticalPadding: CGFloat = 28
@@ -79,8 +80,11 @@ enum ContactSheetRenderer {
         let localization = Localization.app
         let direction = ContactSheetDirection(isRightToLeft: localization.isRightToLeft)
         let paragraphStyle = direction.textStyle()
-        let image = NSImage(size: canvasSize)
+        // Draw the same layout at a bounded scale for the main window, even for large exports.
+        let scale = previewLimit.map { min(1, $0 / max(canvasSize.width, canvasSize.height)) } ?? 1
+        let image = NSImage(size: CGSize(width: canvasSize.width * scale, height: canvasSize.height * scale))
         image.lockFocus()
+        if scale < 1 { NSGraphicsContext.current?.cgContext.scaleBy(x: scale, y: scale) }
 
         options.backgroundColor.setFill()
         NSBezierPath(rect: NSRect(origin: .zero, size: canvasSize)).fill()
