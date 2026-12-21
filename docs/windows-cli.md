@@ -1,6 +1,6 @@
-# Windows CLI Documentation
+# Thumbnail Grid Studio CLI for Windows
 
-`ThumbnailGridStudio-cli` renders thumbnail grids from video files using the same settings model as the WinUI app.
+`ThumbnailGridStudio-cli` renders thumbnail grids from video files using the same settings model as the [Windows app](../apps/windows/README.md).
 
 Help, application messages and contact sheet labels use the first nonempty value of
 `LC_ALL`, `LC_MESSAGES` and `LANG`, then the Windows UI language. Unsupported

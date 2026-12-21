@@ -42,7 +42,7 @@ public sealed class ThumbnailFrame : IDisposable
     }
 }
 
-public sealed class VideoProcessingService
+public sealed partial class VideoProcessingService
 {
     private static readonly int MaxConcurrentFrameExtractions = Math.Clamp(Environment.ProcessorCount / 2, 1, 4);
     private static readonly SemaphoreSlim FrameExtractionGate = new(
@@ -234,7 +234,8 @@ public sealed class VideoProcessingService
         string executable,
         IReadOnlyList<string> arguments,
         TimeSpan timeout,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Stream? binaryOutput = null)
     {
         var startInfo = new ProcessStartInfo
         {
@@ -253,7 +254,8 @@ public sealed class VideoProcessingService
         using var process = new Process { StartInfo = startInfo };
         process.Start();
 
-        var stdOutTask = process.StandardOutput.ReadToEndAsync();
+        var textOutput = binaryOutput is null ? process.StandardOutput.ReadToEndAsync() : null;
+        var copyOutput = binaryOutput is null ? Task.CompletedTask : process.StandardOutput.BaseStream.CopyToAsync(binaryOutput);
         var stdErrTask = process.StandardError.ReadToEndAsync();
         using var timeoutCts = new CancellationTokenSource(timeout);
         using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutCts.Token);
@@ -269,6 +271,7 @@ public sealed class VideoProcessingService
                 if (!process.HasExited)
                 {
                     process.Kill(entireProcessTree: true);
+                    await process.WaitForExitAsync().ConfigureAwait(false);
                 }
             }
             catch
@@ -276,6 +279,9 @@ public sealed class VideoProcessingService
                 // The process may have exited between the checks.
             }
 
+            // Finish draining the pipe before the caller disposes its buffer.
+            try { await copyOutput.ConfigureAwait(false); }
+            catch (IOException) { }
             if (cancellationToken.IsCancellationRequested)
             {
                 throw new OperationCanceledException(cancellationToken);
@@ -284,7 +290,8 @@ public sealed class VideoProcessingService
             throw new TimeoutException(Localizer.Format("cli.error.timeout", timeout.TotalSeconds, Path.GetFileName(executable)));
         }
 
-        var stdout = await stdOutTask.ConfigureAwait(false);
+        await copyOutput.ConfigureAwait(false);
+        var stdout = textOutput is null ? string.Empty : await textOutput.ConfigureAwait(false);
         var stderr = await stdErrTask.ConfigureAwait(false);
 
         if (process.ExitCode != 0)

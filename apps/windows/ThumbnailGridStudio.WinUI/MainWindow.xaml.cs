@@ -5,8 +5,11 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using System.Globalization;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using ThumbnailGridStudio.WinUI.Helpers;
+using ThumbnailGridStudio.WinUI.Models;
 using ThumbnailGridStudio.WinUI.Services;
 using ThumbnailGridStudio.WinUI.ViewModels;
 using Windows.ApplicationModel.DataTransfer;
@@ -26,14 +29,23 @@ public sealed partial class MainWindow : Window
     public MainViewModel ViewModel { get; } = new();
     private string _lastOutputDirectory = LoadLastOutputDirectory();
     private AppWindow? _appWindow;
+    private ManualGridWindow? _editor;
     private InputNonClientPointerSource? _nonClientPointerSource;
 
     public MainWindow()
     {
         InitializeComponent();
         ApplyLocalizedUiText();
-        Title = string.Empty;
+        Title = AppTitle.Text = typeof(MainWindow).Assembly.GetCustomAttribute<AssemblyProductAttribute>()?.Product
+            ?? "Thumbnail Grid Studio";
         ConfigureCustomTitleBar();
+        WindowPlacement.Track(this, "main-window.json");
+        AppWindow.Closing += (_, args) =>
+        {
+            if (_editor is null) return;
+            args.Cancel = true;
+            _editor.Activate();
+        };
         if (Content is FrameworkElement root)
         {
             root.ActualThemeChanged += (sender, _) => ViewModel.SetPlaceholderTheme(sender.ActualTheme == ElementTheme.Light);
@@ -63,36 +75,11 @@ public sealed partial class MainWindow : Window
 
     private void ConfigureCustomTitleBar()
     {
-        ExtendsContentIntoTitleBar = true;
-        SetTitleBar(null);
-
-        var hWnd = WindowNative.GetWindowHandle(this);
-        var windowId = Win32Interop.GetWindowIdFromWindow(hWnd);
-        var appWindow = AppWindow.GetFromWindowId(windowId);
-        _appWindow = appWindow;
-        _nonClientPointerSource = InputNonClientPointerSource.GetForWindowId(windowId);
-        if (!AppWindowTitleBar.IsCustomizationSupported())
-        {
-            return;
-        }
-
+        WindowTitleBar.Configure(this, CustomTitleBar, dragArea: null);
+        if (!AppWindowTitleBar.IsCustomizationSupported()) return;
+        var appWindow = _appWindow = AppWindow;
+        _nonClientPointerSource = InputNonClientPointerSource.GetForWindowId(appWindow.Id);
         var titleBar = appWindow.TitleBar;
-        titleBar.ExtendsContentIntoTitleBar = true;
-        titleBar.IconShowOptions = IconShowOptions.HideIconAndSystemMenu;
-        titleBar.ButtonBackgroundColor = Colors.Transparent;
-        titleBar.ButtonInactiveBackgroundColor = Colors.Transparent;
-        // Native caption buttons are outside the XAML theme resource tree.
-        void UpdateCaptionColors()
-        {
-            var foreground = CustomTitleBar.ActualTheme == ElementTheme.Dark ? Colors.White : Colors.Black;
-            titleBar.ButtonForegroundColor = foreground;
-            titleBar.ButtonHoverForegroundColor = foreground;
-            titleBar.ButtonPressedForegroundColor = foreground;
-            titleBar.ButtonInactiveForegroundColor = Windows.UI.Color.FromArgb(153, foreground.R, foreground.G, foreground.B);
-        }
-
-        CustomTitleBar.ActualThemeChanged += (_, _) => UpdateCaptionColors();
-        UpdateCaptionColors();
         appWindow.Changed += (_, _) =>
         {
             DispatcherQueue.TryEnqueue(() =>
@@ -145,6 +132,7 @@ public sealed partial class MainWindow : Window
         {
             var transform = TitleBarCenterButtons.TransformToVisual(CustomTitleBar);
             buttonsTopLeft = transform.TransformPoint(new Point(0, 0));
+            AppTitle.MaxWidth = Math.Max(0, buttonsTopLeft.X - AppTitle.Margin.Left - 12);
         }
 
         var buttonsLeftPx = (int)Math.Floor(buttonsTopLeft.X * scale);
@@ -245,6 +233,32 @@ public sealed partial class MainWindow : Window
         }
 
         await ViewModel.AddVideosAsync(importedPaths);
+    }
+
+    private void EditGridClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: VideoItem item } || !item.CanEdit || _editor is not null) return;
+
+        try
+        {
+            var editor = new ManualGridWindow(item, ViewModel.Settings.CreateRenderSnapshot());
+            _editor = editor;
+            ViewModel.IsEditing = true;
+            editor.Applied += grid => ViewModel.ApplyManualGrid(item, grid, grid is null ? null : editor.TakePreviewFrames());
+            editor.Closed += (_, _) =>
+            {
+                _editor = null;
+                ViewModel.IsEditing = false;
+                Activate();
+            };
+            editor.Activate();
+        }
+        catch (Exception ex)
+        {
+            _editor = null;
+            ViewModel.IsEditing = false;
+            ViewModel.LastError = Localizer.Format("Manual.PreviewError", item.FileName, ex.Message);
+        }
     }
 
     private void RemoveSelectedClick(object sender, RoutedEventArgs e)
@@ -448,7 +462,7 @@ public sealed partial class MainWindow : Window
 
     private void RootDragOver(object sender, DragEventArgs e)
     {
-        var hasStorageItems = e.DataView.Contains(StandardDataFormats.StorageItems);
+        var hasStorageItems = ViewModel.CanAdd && e.DataView.Contains(StandardDataFormats.StorageItems);
         e.AcceptedOperation = hasStorageItems ? DataPackageOperation.Copy : DataPackageOperation.None;
         if (!hasStorageItems)
         {
@@ -461,7 +475,7 @@ public sealed partial class MainWindow : Window
 
     private async void RootDrop(object sender, DragEventArgs e)
     {
-        if (!e.DataView.Contains(StandardDataFormats.StorageItems))
+        if (!ViewModel.CanAdd || !e.DataView.Contains(StandardDataFormats.StorageItems))
         {
             return;
         }

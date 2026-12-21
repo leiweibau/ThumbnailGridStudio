@@ -1,11 +1,13 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.Runtime.InteropServices.WindowsRuntime;
 using System.Threading;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml.Media.Imaging;
 using ThumbnailGridStudio.WinUI.Helpers;
 using ThumbnailGridStudio.WinUI.Models;
 using ThumbnailGridStudio.WinUI.Services;
+using Windows.Graphics.Imaging;
 
 namespace ThumbnailGridStudio.WinUI.ViewModels;
 
@@ -23,20 +25,19 @@ public sealed class MainViewModel : ObservableObject
     private int _total;
     private string _lastError = string.Empty;
     private VideoItem? _selectedVideo;
-    private BitmapImage? _previewImage;
+    private BitmapSource? _previewImage;
     private CancellationTokenSource? _previewCts;
     private CancellationTokenSource? _settingsSaveCts;
-    private readonly string _previewDirectory;
     private bool _isLoadingSettings;
     private string? _placeholderPreviewKey;
     private bool _lightPlaceholder;
-    private bool _pendingThemeRefresh;
+    private bool _pendingPreviewRefresh;
+    private bool _isEditing;
+    private long _settingsRevision;
 
     public MainViewModel()
     {
         _dispatcherQueue = DispatcherQueue.GetForCurrentThread();
-        _previewDirectory = Path.Combine(Path.GetTempPath(), "thumbnail-grid-studio-preview");
-        Directory.CreateDirectory(_previewDirectory);
 
         Videos.CollectionChanged += (_, _) => NotifyUiStateChanged();
         Settings.PropertyChanged += (_, e) =>
@@ -53,6 +54,7 @@ public sealed class MainViewModel : ObservableObject
 
             if (IsPreviewSettingProperty(e.PropertyName))
             {
+                _settingsRevision++;
                 TriggerPreviewRefresh();
             }
 
@@ -86,9 +88,10 @@ public sealed class MainViewModel : ObservableObject
             if (SetProperty(ref _isWorking, value))
             {
                 NotifyUiStateChanged();
-                if (!value && _pendingThemeRefresh)
+                UpdateEditAvailability();
+                if (!value && _pendingPreviewRefresh)
                 {
-                    _pendingThemeRefresh = false;
+                    _pendingPreviewRefresh = false;
                     TriggerPreviewRefresh();
                 }
             }
@@ -101,10 +104,10 @@ public sealed class MainViewModel : ObservableObject
     public string LastError
     {
         get => _lastError;
-        private set => SetProperty(ref _lastError, value);
+        internal set => SetProperty(ref _lastError, value);
     }
 
-    public BitmapImage? PreviewImage
+    public BitmapSource? PreviewImage
     {
         get => _previewImage;
         private set
@@ -127,10 +130,26 @@ public sealed class MainViewModel : ObservableObject
     public string SelectedFileSize => SelectedVideo?.FileSizeText ?? "0 KB";
     public string SelectedResolution => SelectedVideo?.ResolutionText ?? "0 x 0 px";
 
-    public bool CanAdd => !IsWorking;
-    public bool CanRemove => SelectedVideo is not null && !IsWorking;
-    public bool CanClear => Videos.Count > 0 && !IsWorking;
-    public bool CanExport => Videos.Count > 0 && !IsWorking;
+    public bool IsEditing
+    {
+        get => _isEditing;
+        internal set
+        {
+            if (!SetProperty(ref _isEditing, value)) return;
+            NotifyUiStateChanged();
+            UpdateEditAvailability();
+        }
+    }
+
+    private void UpdateEditAvailability()
+    {
+        foreach (var video in Videos) video.CanEdit = !IsWorking && !IsEditing;
+    }
+
+    public bool CanAdd => !IsWorking && !IsEditing;
+    public bool CanRemove => SelectedVideo is not null && CanAdd;
+    public bool CanClear => Videos.Count > 0 && CanAdd;
+    public bool CanExport => Videos.Count > 0 && CanAdd;
     public string DefaultOutputDirectory => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.MyPictures),
         "ThumbnailGridStudio",
@@ -138,6 +157,7 @@ public sealed class MainViewModel : ObservableObject
 
     public async Task AddVideosAsync(IEnumerable<string> filePaths)
     {
+        if (!CanAdd) return;
         LastError = string.Empty;
         IsWorking = true;
 
@@ -253,20 +273,19 @@ public sealed class MainViewModel : ObservableObject
 
     public async Task RenderAllAsync(string outputDirectory)
     {
+        if (!CanExport) return;
+        _previewCts?.Cancel();
+        _pendingPreviewRefresh = true;
         LastError = string.Empty;
-        if (Videos.Count == 0)
-        {
-            return;
-        }
-
-        Directory.CreateDirectory(outputDirectory);
         IsWorking = true;
 
         try
         {
             var tools = FfmpegService.ResolveTools();
             var processor = new VideoProcessingService(tools);
+            Directory.CreateDirectory(outputDirectory);
             var snapshot = Videos.ToList();
+            var revision = _settingsRevision;
             var renderSettings = Settings.CreateRenderSnapshot();
 
             _completed = 0;
@@ -288,6 +307,7 @@ public sealed class MainViewModel : ObservableObject
                         outputDirectory,
                         processor,
                         renderSettings,
+                        revision,
                         cancellationToken).ConfigureAwait(false);
                     return true;
                 });
@@ -304,7 +324,7 @@ public sealed class MainViewModel : ObservableObject
 
     public void RemoveSelected()
     {
-        if (SelectedVideo is null)
+        if (!CanRemove || SelectedVideo is null)
         {
             return;
         }
@@ -328,6 +348,7 @@ public sealed class MainViewModel : ObservableObject
 
     public void ClearAll()
     {
+        if (!CanClear) return;
         Videos.Clear();
         SelectedVideo = null;
         PreviewImage = null;
@@ -335,6 +356,18 @@ public sealed class MainViewModel : ObservableObject
         _completed = 0;
         _total = 0;
         NotifyProgress();
+    }
+
+    public void ApplyManualGrid(VideoItem item, ManualGrid? grid, Dictionary<TimeSpan, byte[]>? preview)
+    {
+        item.ManualGrid = grid;
+        item.OutputPath = null;
+        item.StatusText = Localizer.Get("View.Status.Ready");
+        LastError = string.Empty;
+        SelectedVideo = item;
+        PreviewImage = null;
+        if (preview is not null) item.RememberPreviews(Settings.ResolveThumbnailSize(item.Width, item.Height), preview);
+        TriggerPreviewRefresh(immediate: true);
     }
 
     public void ResetRenderedOutputs(bool resetSelectionToStartupPlaceholder = false)
@@ -359,122 +392,35 @@ public sealed class MainViewModel : ObservableObject
         string outputDirectory,
         VideoProcessingService processor,
         AppSettings renderSettings,
+        long revision,
         CancellationToken cancellationToken)
     {
         RunOnUi(() => item.StatusText = Localizer.Get("View.Status.Rendering"));
-
-        List<ThumbnailFrame>? thumbnails = null;
-        string? separateThumbnailDirectory = null;
-        string? output = null;
-        var outputWasCreated = false;
         try
         {
-            var thumbSize = renderSettings.ResolveThumbnailSize(item.Width, item.Height);
-            Func<int, ThumbnailFrame, CancellationToken, Task>? fullResolutionFrameHandler = null;
-
-            if (renderSettings.ExportSeparateThumbnails)
-            {
-                var folder = OutputPathResolver.GetUniqueDirectoryPath(Path.Combine(
-                    outputDirectory,
-                    Path.GetFileNameWithoutExtension(item.FileName)));
-                Directory.CreateDirectory(folder);
-                separateThumbnailDirectory = folder;
-                fullResolutionFrameHandler = (index, frame, token) =>
-                {
-                    token.ThrowIfCancellationRequested();
-                    ExportSeparateThumbnail(index, frame, folder, renderSettings);
-                    return Task.CompletedTask;
-                };
-            }
-
-            thumbnails = (await processor.GenerateThumbnailsAsync(
-                item.FilePath,
-                renderSettings.Columns * renderSettings.Rows,
-                thumbSize.Width,
-                thumbSize.Height,
-                item.Duration,
-                fullResolutionFrameHandler,
-                cancellationToken).ConfigureAwait(false)).ToList();
-
-            cancellationToken.ThrowIfCancellationRequested();
-            var metadata = new VideoMetadata(
-                item.Duration,
-                item.Width,
-                item.Height,
-                item.FileSizeBytes,
-                item.BitrateBitsPerSecond,
-                item.VideoCodec,
-                item.AudioCodecs);
-            output = OutputPathResolver.GetUniqueFilePath(Path.Combine(
-                outputDirectory,
-                $"{Path.GetFileNameWithoutExtension(item.FileName)}.{renderSettings.ExportFileExtension}"));
-
-            ContactSheetRenderer.RenderAndSave(metadata, item.FileName, thumbnails, renderSettings, output);
-            outputWasCreated = true;
-
+            var output = await VideoExport.ExportAsync(
+                item, outputDirectory, processor, renderSettings, cancellationToken).ConfigureAwait(false);
             RunOnUi(() =>
             {
+                if (_settingsRevision != revision) return;
                 item.OutputPath = output;
-                item.StatusText = string.Format(
-                    CultureInfo.CurrentCulture,
-                    Localizer.Get("View.Status.Exported"),
-                    Path.GetFileName(output));
-                if (SelectedVideo?.FilePath.Equals(item.FilePath, StringComparison.OrdinalIgnoreCase) == true)
+                item.StatusText = Localizer.Format("View.Status.Exported", Path.GetFileName(output));
+                if (SelectedVideo == item)
                 {
-                    _placeholderPreviewKey = null;
-                    PreviewImage = new BitmapImage(new Uri(output));
+                    TriggerPreviewRefresh();
                 }
             });
         }
         catch (Exception ex)
         {
-            if (outputWasCreated && !string.IsNullOrWhiteSpace(output))
-            {
-                try
-                {
-                    File.Delete(output);
-                }
-                catch
-                {
-                    // Keep the original rendering error.
-                }
-            }
-
-            if (!string.IsNullOrWhiteSpace(separateThumbnailDirectory))
-            {
-                try
-                {
-                    Directory.Delete(separateThumbnailDirectory, recursive: true);
-                }
-                catch
-                {
-                    // Keep the original rendering error.
-                }
-            }
-
             RunOnUi(() =>
             {
-                item.StatusText = string.Format(
-                    CultureInfo.CurrentCulture,
-                    Localizer.Get("View.Status.Error"),
-                    ex.Message);
-                LastError = string.Format(
-                    CultureInfo.CurrentCulture,
-                    Localizer.Get("View.Error.ExportFailed"),
-                    item.FileName,
-                    ex.Message);
+                item.StatusText = Localizer.Format("View.Status.Error", ex.Message);
+                LastError = Localizer.Format("View.Error.ExportFailed", item.FileName, ex.Message);
             });
         }
         finally
         {
-            if (thumbnails is not null)
-            {
-                foreach (var thumb in thumbnails)
-                {
-                    thumb.Dispose();
-                }
-            }
-
             Interlocked.Increment(ref _completed);
             RunOnUi(NotifyProgress);
         }
@@ -493,20 +439,20 @@ public sealed class MainViewModel : ObservableObject
         _lightPlaceholder = light;
         if (IsWorking)
         {
-            _pendingThemeRefresh = true;
+            _pendingPreviewRefresh = true;
             return;
         }
 
         TriggerPreviewRefresh();
     }
 
-    private void TriggerPreviewRefresh()
+    private void TriggerPreviewRefresh(bool immediate = false)
     {
         _previewCts?.Cancel();
         _previewCts?.Dispose();
         _previewCts = new CancellationTokenSource();
         var token = _previewCts.Token;
-        _ = RefreshPreviewAsync(token);
+        _ = RefreshPreviewAsync(token, immediate);
     }
 
     private async Task LoadSettingsAsync()
@@ -555,32 +501,31 @@ public sealed class MainViewModel : ObservableObject
         }
     }
 
-    private async Task RefreshPreviewAsync(CancellationToken cancellationToken)
+    private async Task RefreshPreviewAsync(CancellationToken cancellationToken, bool immediate)
     {
-        if (IsWorking)
-        {
-            return;
-        }
-
         try
         {
-            await Task.Delay(220, cancellationToken);
+            if (IsWorking)
+            {
+                _pendingPreviewRefresh = true;
+                return;
+            }
+
+            if (!immediate) await Task.Delay(220, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
 
             var item = SelectedVideo;
             if (item is not null && !string.IsNullOrWhiteSpace(item.OutputPath) && File.Exists(item.OutputPath))
             {
-                RunOnUi(() =>
-                {
-                    if (cancellationToken.IsCancellationRequested)
-                    {
-                        return;
-                    }
-
-                    var image = new BitmapImage(new Uri(item.OutputPath));
-                    _placeholderPreviewKey = null;
-                    PreviewImage = image;
-                });
+                var image = await LoadExportPreviewAsync(item.OutputPath, item.ManualGrid is not null, cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
+                _placeholderPreviewKey = null;
+                PreviewImage = image;
+                return;
+            }
+            if (item?.ManualGrid is { } grid)
+            {
+                await RenderManualPreviewAsync(item, grid, cancellationToken);
                 return;
             }
 
@@ -628,10 +573,48 @@ public sealed class MainViewModel : ObservableObject
         {
             // Ignore stale preview updates.
         }
-        catch
+        catch (Exception ex)
         {
-            // Preview errors should not break main workflow.
+            if (!cancellationToken.IsCancellationRequested && SelectedVideo?.ManualGrid is not null)
+                LastError = Localizer.Format("Manual.PreviewError", SelectedVideo.FileName, ex.Message);
         }
+    }
+
+    private async Task RenderManualPreviewAsync(VideoItem item, ManualGrid grid, CancellationToken token)
+    {
+        var settings = VideoExport.SettingsForGrid(Settings, grid);
+        var size = settings.ResolveThumbnailSize(item.Width, item.Height);
+        var previews = item.GetPreviews(size);
+        var missing = grid.Positions.Except(previews.Keys).ToArray();
+        using var buffer = new MemoryStream();
+        await Task.Run(async () =>
+        {
+            token.ThrowIfCancellationRequested();
+            if (missing.Length > 0)
+            {
+                var service = new VideoProcessingService(FfmpegService.ResolveTools());
+                var loaded = await service.GenerateManualPreviewsAsync(item.FilePath, missing, size.Width, size.Height, token)
+                    .ConfigureAwait(false);
+                foreach (var (time, jpeg) in loaded) previews.Add(time, jpeg);
+            }
+            token.ThrowIfCancellationRequested();
+            ContactSheetRenderer.RenderManualPreview(item.Metadata, item.FileName, grid.Positions, previews, settings, buffer);
+        }, token);
+        token.ThrowIfCancellationRequested();
+        if (missing.Length > 0) item.RememberPreviews(size, previews);
+        await ShowPreviewAsync(buffer, null, token);
+    }
+
+    private async Task ShowPreviewAsync(MemoryStream buffer, string? placeholderKey, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        buffer.Position = 0;
+        using var source = buffer.AsRandomAccessStream();
+        var image = new BitmapImage();
+        await image.SetSourceAsync(source);
+        token.ThrowIfCancellationRequested();
+        _placeholderPreviewKey = placeholderKey;
+        PreviewImage = image;
     }
 
     private async Task RenderPlaceholderPreviewAsync(
@@ -648,11 +631,11 @@ public sealed class MainViewModel : ObservableObject
         string previewKey,
         CancellationToken cancellationToken)
     {
-        var previewPath = Path.Combine(_previewDirectory, $"placeholder-{Guid.NewGuid():N}.preview.jpg");
+        using var buffer = new MemoryStream();
         await Task.Run(() =>
         {
             cancellationToken.ThrowIfCancellationRequested();
-            ContactSheetRenderer.RenderPlaceholderAndSave(
+            ContactSheetRenderer.RenderPlaceholderPreview(
                 title,
                 duration,
                 fileSizeBytes,
@@ -663,19 +646,9 @@ public sealed class MainViewModel : ObservableObject
                 audioCodecs,
                 renderSettings,
                 lightPlaceholder,
-                previewPath);
+                buffer);
         }, cancellationToken);
-
-        RunOnUi(() =>
-        {
-            if (cancellationToken.IsCancellationRequested)
-            {
-                return;
-            }
-
-            _placeholderPreviewKey = previewKey;
-            PreviewImage = new BitmapImage(new Uri(previewPath));
-        });
+        await ShowPreviewAsync(buffer, previewKey, cancellationToken);
     }
 
     private static string BuildPlaceholderPreviewKey(
@@ -821,29 +794,28 @@ public sealed class MainViewModel : ObservableObject
         _dispatcherQueue.TryEnqueue(() => action());
     }
 
-    private static void ExportSeparateThumbnail(
-        int index,
-        ThumbnailFrame thumbnail,
-        string outputDirectory,
-        AppSettings renderSettings)
+    private static async Task<BitmapSource> LoadExportPreviewAsync(string path, bool manual, CancellationToken token)
     {
-        var timestamp = FormatTimestampForFileName(thumbnail.Timestamp);
-        var name = $"{index + 1:000}_{timestamp}.{renderSettings.ExportFileExtension}";
-        var path = Path.Combine(outputDirectory, name);
-        var format = renderSettings.ExportFormatIndex == 1
-            ? System.Drawing.Imaging.ImageFormat.Png
-            : System.Drawing.Imaging.ImageFormat.Jpeg;
-        thumbnail.Image.Save(path, format);
-    }
-
-    private static string FormatTimestampForFileName(TimeSpan timestamp)
-    {
-        var totalMilliseconds = Math.Max((int)Math.Round(timestamp.TotalMilliseconds), 0);
-        var hours = totalMilliseconds / 3_600_000;
-        var minutes = (totalMilliseconds % 3_600_000) / 60_000;
-        var seconds = (totalMilliseconds % 60_000) / 1000;
-        var millis = totalMilliseconds % 1000;
-        return string.Create(CultureInfo.InvariantCulture, $"{hours:00}-{minutes:00}-{seconds:00}_{millis:000}");
+        if (!manual) return new BitmapImage(new Uri(path));
+        using var file = File.OpenRead(path);
+        using var source = file.AsRandomAccessStream();
+        var decoder = await BitmapDecoder.CreateAsync(source);
+        token.ThrowIfCancellationRequested();
+        // Decode to a bounded buffer so the XAML source itself has the preview dimensions.
+        var scale = Math.Min(1d, 1600d / Math.Max(decoder.PixelWidth, decoder.PixelHeight));
+        var transform = new BitmapTransform
+        {
+            ScaledWidth = Math.Max(1u, (uint)Math.Round(decoder.PixelWidth * scale)),
+            ScaledHeight = Math.Max(1u, (uint)Math.Round(decoder.PixelHeight * scale))
+        };
+        var data = await decoder.GetPixelDataAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied,
+            transform, ExifOrientationMode.IgnoreExifOrientation, ColorManagementMode.DoNotColorManage);
+        token.ThrowIfCancellationRequested();
+        var image = new WriteableBitmap((int)transform.ScaledWidth, (int)transform.ScaledHeight);
+        using var pixels = image.PixelBuffer.AsStream();
+        pixels.Write(data.DetachPixelData());
+        image.Invalidate();
+        return image;
     }
 
     private sealed record ImportResult(string Path, VideoMetadata? Metadata, string? Error, bool IsUnsupported);

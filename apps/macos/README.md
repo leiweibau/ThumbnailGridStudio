@@ -2,7 +2,9 @@
 
 Thumbnail Grid Studio is a native macOS app built with SwiftUI that imports multiple videos and exports a video preview image for each one as `JPG` or `PNG`.
 
-![Thumbnail Grid Studio Screenshot](./screen.png)
+![Thumbnail Grid Studio on macOS in dark mode](../../docs/Images/macos-main-window-dark.png)
+
+[View the main window in light mode](../../docs/Images/macos-main-window-light.png)
 
 ## Features
 
@@ -50,9 +52,7 @@ swift run
 
 You can also open `Package.swift` directly in Xcode.
 
-Detailed CLI documentation:
-
-- `docs/CLI.md`
+See the [macOS CLI reference](../../docs/macos-cli.md) for all options and examples.
 
 ## Project Structure
 

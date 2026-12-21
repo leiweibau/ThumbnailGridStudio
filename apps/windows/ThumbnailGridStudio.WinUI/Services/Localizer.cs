@@ -6,13 +6,17 @@ namespace ThumbnailGridStudio.WinUI.Services;
 public static class Localizer
 {
     private static readonly Dictionary<string, string> English = Load("en")!;
+    // WinUI callbacks and worker threads may have a different ambient culture.
+    // Resolve strings, reading direction and formatting from the same choice.
+    private static readonly Lazy<CultureInfo> SelectedCulture = new(() => CultureInfo.CurrentUICulture);
+    public static CultureInfo Culture => SelectedCulture.Value;
     private static readonly Lazy<Dictionary<string, string>> Active = new(() =>
     {
-        var language = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
+        var language = Culture.TwoLetterISOLanguageName;
         return Load(language == "zh" ? "zh-Hans" : language) ?? English;
     });
 
-    public static bool IsRightToLeft => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ar";
+    public static bool IsRightToLeft => Culture.TwoLetterISOLanguageName == "ar";
 
     private static Dictionary<string, string>? Load(string language)
     {
@@ -23,7 +27,7 @@ public static class Localizer
     public static string Get(string key) => Active.Value.TryGetValue(key, out var value) ? value : English[key];
 
     public static string Format(string key, params object[] args) =>
-        string.Format(CultureInfo.CurrentUICulture, Get(key), args);
+        string.Format(Culture, Get(key), args);
 
     public static string Label(string label, string value) => Format("common.label_value", Get(label), value);
 

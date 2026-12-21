@@ -1,14 +1,13 @@
 ﻿using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
-using System.Globalization;
 using ThumbnailGridStudio.WinUI.Models;
 
 namespace ThumbnailGridStudio.WinUI.Services;
 
 public static class ContactSheetRenderer
 {
-    public static void RenderPlaceholderAndSave(
+    internal static void RenderPlaceholderPreview(
         string title,
         TimeSpan duration,
         long fileSizeBytes,
@@ -19,14 +18,16 @@ public static class ContactSheetRenderer
         IReadOnlyList<string> audioCodecs,
         AppSettings settings,
         bool lightPlaceholder,
-        string outputPath)
+        Stream output)
     {
         var count = Math.Max(settings.Columns * settings.Rows, 1);
         var thumbSize = settings.ResolvePlaceholderThumbnailSize();
         var frames = new List<ThumbnailFrame>(count);
         try
         {
-            using var placeholder = CreatePlaceholderThumbnail(thumbSize.Width, thumbSize.Height, lightPlaceholder);
+            var scale = Math.Min(1d, 160d / Math.Max(thumbSize.Width, thumbSize.Height));
+            using var placeholder = CreatePlaceholderThumbnail((int)Math.Round(thumbSize.Width * scale),
+                (int)Math.Round(thumbSize.Height * scale), lightPlaceholder);
             for (var i = 0; i < count; i++)
             {
                 frames.Add(new ThumbnailFrame(placeholder, TimeSpan.FromSeconds(i * 10)));
@@ -41,7 +42,8 @@ public static class ContactSheetRenderer
                 VideoCodec: videoCodec,
                 AudioCodecs: audioCodecs ?? Array.Empty<string>());
 
-            RenderAndSave(metadata, title, frames, settings, outputPath, lightPlaceholder);
+            Render(metadata, title, frames, settings, (bitmap, _) => bitmap.Save(output, ImageFormat.Jpeg),
+                lightPlaceholder, preview: true, placeholder: true);
         }
         finally
         {
@@ -60,22 +62,57 @@ public static class ContactSheetRenderer
         string outputPath,
         bool lightPlaceholder = false)
     {
+        Render(metadata, fileName, thumbnails, settings, (bitmap, format) => bitmap.Save(outputPath, format),
+            lightPlaceholder, preview: false);
+    }
+
+    internal static void RenderManualPreview(VideoMetadata metadata, string fileName,
+        IReadOnlyList<TimeSpan> positions, IReadOnlyDictionary<TimeSpan, byte[]> previews,
+        AppSettings settings, Stream output)
+    {
+        var frames = new Dictionary<TimeSpan, ThumbnailFrame>();
+        try
+        {
+            foreach (var time in positions.Distinct())
+            {
+                using var stream = new MemoryStream(previews[time], writable: false);
+                using var image = new Bitmap(stream);
+                frames[time] = new ThumbnailFrame(image, time);
+            }
+            Render(metadata, fileName, positions.Select(time => frames[time]).ToArray(), settings,
+                (bitmap, _) => bitmap.Save(output, ImageFormat.Jpeg), lightPlaceholder: false, preview: true);
+        }
+        finally
+        {
+            foreach (var frame in frames.Values) frame.Dispose();
+        }
+    }
+
+    private static void Render(VideoMetadata metadata, string fileName, IReadOnlyList<ThumbnailFrame> thumbnails,
+        AppSettings settings, Action<Bitmap, ImageFormat> save, bool lightPlaceholder, bool preview, bool placeholder = false)
+    {
         var horizontalPadding = 28;
         var verticalPadding = 28;
         var metadataToGridGap = 10;
-        var thumbWidth = thumbnails.Count > 0 ? Math.Max(thumbnails[0].Image.Width, 1) : settings.ThumbnailWidth;
-        var thumbHeight = thumbnails.Count > 0 ? Math.Max(thumbnails[0].Image.Height, 1) : settings.ThumbnailHeight;
+        var (thumbWidth, thumbHeight) = placeholder ? settings.ResolvePlaceholderThumbnailSize()
+            : preview || thumbnails.Count == 0 ? settings.ResolveThumbnailSize(metadata.Width, metadata.Height)
+            : (thumbnails[0].Image.Width, thumbnails[0].Image.Height);
         var gridWidth = settings.Columns * thumbWidth + Math.Max(0, settings.Columns - 1) * settings.Spacing;
         var gridHeight = settings.Rows * thumbHeight + Math.Max(0, settings.Rows - 1) * settings.Spacing;
         var headerHeight = CalculateHeaderHeight(metadata, settings);
         var canvasWidth = horizontalPadding * 2 + gridWidth;
         var canvasHeight = verticalPadding * 2 + headerHeight + metadataToGridGap + gridHeight;
 
-        using var bitmap = new Bitmap(canvasWidth, canvasHeight);
+        // Scale the drawing surface, not the finished bitmap. A 10x10 grid of
+        // large thumbnails must never allocate an export-size preview.
+        var scale = preview ? Math.Min(1d, 960d / Math.Max(canvasWidth, canvasHeight)) : 1d;
+        using var bitmap = new Bitmap(Math.Max(1, (int)Math.Round(canvasWidth * scale)),
+            Math.Max(1, (int)Math.Round(canvasHeight * scale)));
         using var graphics = Graphics.FromImage(bitmap);
+        graphics.ScaleTransform((float)scale, (float)scale);
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
-        graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
+        graphics.InterpolationMode = preview ? InterpolationMode.Bilinear : InterpolationMode.HighQualityBicubic;
+        graphics.PixelOffsetMode = preview ? PixelOffsetMode.Default : PixelOffsetMode.HighQuality;
         var lightCanvas = lightPlaceholder && settings.BackgroundHex == "1F2126" && settings.MetadataHex == "FFFFFF";
         graphics.Clear(lightCanvas ? Color.White : ParseHexColor(settings.BackgroundHex, Color.FromArgb(31, 33, 38)));
 
@@ -85,7 +122,7 @@ public static class ContactSheetRenderer
         DrawGrid(graphics, thumbnails, settings, horizontalPadding, gridTop, thumbWidth, thumbHeight, lightPlaceholder);
 
         var format = settings.ExportFormatIndex == 1 ? ImageFormat.Png : ImageFormat.Jpeg;
-        bitmap.Save(outputPath, format);
+        save(bitmap, format);
     }
 
     private static void DrawHeader(Graphics graphics, VideoMetadata metadata, string fileName, AppSettings settings, int leftPadding, int topY, bool lightCanvas)
@@ -388,7 +425,7 @@ public static class ContactSheetRenderer
             suffix += 1;
         }
 
-        return string.Create(CultureInfo.CurrentUICulture, $"{value:0.##} {suffixes[suffix]}");
+        return string.Create(Localizer.Culture, $"{value:0.##} {suffixes[suffix]}");
     }
 
     private static string FormatBitrate(long bitrateBitsPerSecond, string unknownText)

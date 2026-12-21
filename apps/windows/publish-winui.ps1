@@ -7,7 +7,9 @@ param(
     [bool]$IncludeCli = $true,
     [bool]$IncludeDotnetRuntimeInstaller = $true,
     [string]$DotnetRuntimeInstallerUrl = "https://builds.dotnet.microsoft.com/dotnet/Runtime/10.0.3/dotnet-runtime-10.0.3-win-x64.exe",
-    [string]$DotnetRuntimeInstallerFileName = "dotnet-runtime-10.0.3-win-x64.exe"
+    [string]$DotnetRuntimeInstallerFileName = "dotnet-runtime-10.0.3-win-x64.exe",
+    [ValidatePattern('^\d+\.\d+\.\d+$')]
+    [string]$TestVersion
 )
 
 $ErrorActionPreference = "Stop"
@@ -16,6 +18,24 @@ $scriptRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $repoRoot = (Resolve-Path (Join-Path $scriptRoot "..\..")).Path
 $project = Join-Path $scriptRoot "ThumbnailGridStudio.WinUI\ThumbnailGridStudio.WinUI.csproj"
 $cliProject = Join-Path $scriptRoot "ThumbnailGridStudio.Cli\ThumbnailGridStudio.Cli.csproj"
+$buildProperties = @()
+if ($TestVersion) {
+    $testName = "Thumbnail Grid Studio $TestVersion Test"
+    $OutputDir = Join-Path $scriptRoot "dist\$testName"
+    $CreateZip = $false
+    $IncludeDotnetRuntimeInstaller = $false
+    $buildProperties = @(
+        "-p:Version=$TestVersion-test",
+        "-p:AssemblyVersion=$TestVersion.0",
+        "-p:FileVersion=$TestVersion.0",
+        "-p:InformationalVersion=$TestVersion-test",
+        "-p:IncludeSourceRevisionInInformationalVersion=false",
+        "-p:Product=$testName",
+        "-p:AssemblyTitle=$testName",
+        "-p:DebugType=None",
+        "-p:DebugSymbols=false"
+    )
+}
 $dotnetHome = Join-Path $scriptRoot ".dotnet"
 $nugetRoot = Join-Path $scriptRoot ".nuget"
 $nugetPackages = Join-Path $nugetRoot "packages"
@@ -124,11 +144,7 @@ function Publish-CliArtifacts(
         return
     }
 
-    $tempCliOutput = Join-Path $scriptRoot ".cli-publish-temp"
-    if (Test-Path $tempCliOutput) {
-        Remove-Item -Path $tempCliOutput -Recurse -Force
-    }
-    New-Item -ItemType Directory -Path $tempCliOutput | Out-Null
+    $cliOutputDir = Join-Path $publishDir "cli"
 
     $publishArgs = @(
         "publish", $cliProjectPath,
@@ -138,8 +154,8 @@ function Publish-CliArtifacts(
         "-p:UseAppHost=true",
         "-p:PublishSingleFile=false",
         "-p:Platform=$platform",
-        "-o", $tempCliOutput
-    )
+        "-o", $cliOutputDir
+    ) + $buildProperties
 
     if (-not [string]::IsNullOrWhiteSpace($msbuildExtensionsPath)) {
         $publishArgs += "-p:MSBuildExtensionsPath=$msbuildExtensionsPath"
@@ -150,37 +166,6 @@ function Publish-CliArtifacts(
         throw "CLI publish failed."
     }
 
-    $cliOutputDir = Join-Path $publishDir "cli"
-    if (-not (Test-Path $cliOutputDir)) {
-        New-Item -ItemType Directory -Path $cliOutputDir | Out-Null
-    }
-    $staleCliTools = Join-Path $cliOutputDir "Tools"
-    if (Test-Path $staleCliTools) {
-        try {
-            Remove-Item -Path $staleCliTools -Recurse -Force
-        }
-        catch {
-            Write-Warning "Could not remove stale CLI tools folder '$staleCliTools': $($_.Exception.Message)"
-        }
-    }
-
-    Get-ChildItem -Path $tempCliOutput -Recurse -File | ForEach-Object {
-        $relativePath = $_.FullName.Substring($tempCliOutput.Length).TrimStart('\', '/')
-        $destinationFile = Join-Path $cliOutputDir $relativePath
-        $destinationDir = Split-Path -Parent $destinationFile
-        if (-not (Test-Path $destinationDir)) {
-            New-Item -ItemType Directory -Path $destinationDir | Out-Null
-        }
-
-        try {
-            Copy-Item -Path $_.FullName -Destination $destinationFile -Force
-        }
-        catch {
-            Write-Warning "Could not copy CLI artifact '$relativePath' (likely locked): $($_.Exception.Message)"
-        }
-    }
-
-    Remove-Item -Path $tempCliOutput -Recurse -Force
     Write-Host "Published CLI artifacts to $cliOutputDir"
 }
 
@@ -236,7 +221,12 @@ function Trim-LanguageResources([string]$publishDir) {
             continue
         }
 
-        Remove-Item -Path $dir.FullName -Recurse -Force
+        if ($dir.Parent.FullName -ne (Resolve-Path -LiteralPath $publishDir).Path -or
+            ($dir.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+            (Get-ChildItem -LiteralPath $dir.FullName -Recurse -Force -Attributes ReparsePoint)) {
+            throw "Unexpected language resource path $($dir.FullName)"
+        }
+        Remove-Item -LiteralPath $dir.FullName -Recurse -Force
     }
 
     Write-Host "Trimmed language resource folders to macOS-equivalent language set."
@@ -277,30 +267,16 @@ if (-not (Test-Path $project)) {
 
 $msbuildExtensionsPath = Get-MSBuildExtensionsPath
 
-if ([string]::IsNullOrWhiteSpace($msbuildExtensionsPath) -or -not (Test-Path $msbuildExtensionsPath)) {
-    Write-Warning "MSBuildExtensionsPath not found at '$msbuildExtensionsPath'. Falling back to default dotnet settings."
-    dotnet publish $project `
-        -c $Configuration `
-        -r $Runtime `
-        --self-contained false `
-        -p:Platform=$Platform `
-        -p:PublishSingleFile=false `
-        -o $publishOutputDir
-    if ($LASTEXITCODE -eq 0) {
-        Copy-WinUIXamlArtifacts -projectPath $project -configuration $Configuration -platform $Platform -runtime $Runtime -publishDir $publishOutputDir
-    }
-    exit $LASTEXITCODE
+$guiArgs = @(
+    "publish", $project, "-c", $Configuration, "-r", $Runtime,
+    "--self-contained", "false", "-p:Platform=$Platform",
+    "-p:PublishSingleFile=false", "-o", $publishOutputDir
+) + $buildProperties
+if ($msbuildExtensionsPath) {
+    $guiArgs += "-p:MSBuildExtensionsPath=$msbuildExtensionsPath"
 }
 
-Write-Host "Using MSBuildExtensionsPath: $msbuildExtensionsPath"
-dotnet publish $project `
-    -c $Configuration `
-    -r $Runtime `
-    --self-contained false `
-    -p:Platform=$Platform `
-    -p:PublishSingleFile=false `
-    -p:MSBuildExtensionsPath="$msbuildExtensionsPath" `
-    -o $publishOutputDir
+& dotnet @guiArgs
 
 if ($LASTEXITCODE -ne 0) {
     exit $LASTEXITCODE
@@ -327,6 +303,15 @@ if ($IncludeDotnetRuntimeInstaller) {
 }
 
 Trim-LanguageResources -publishDir $publishOutputDir
+
+if ($TestVersion) {
+    # WinUI locates the resource index by the executable's base name.
+    foreach ($extension in "pri", "exe") {
+        $source = Join-Path $publishOutputDir "ThumbnailGridStudio.$extension"
+        $destination = Join-Path $publishOutputDir "$testName.$extension"
+        Move-Item -LiteralPath $source -Destination $destination -Force
+    }
+}
 
 Write-Host "Published to $publishOutputDir"
 

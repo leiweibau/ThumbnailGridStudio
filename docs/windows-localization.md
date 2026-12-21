@@ -10,6 +10,12 @@ Target the same 13 languages as macOS 1.5.0. Keep Windows command syntax, file n
 
 ## Verification
 
-After building the CLI in Release mode, run `./Test-Localization.ps1` from this folder. Pass `-Cli` to check a packaged executable. The test compares all 13 JSON tables and exercises CLI help, invalid input, environment precedence and English fallback.
+After [building the Windows CLI](../apps/windows/README.md#development) in Release mode, run the [localization test](../apps/windows/Test-Localization.ps1) from the repository root.
+
+```powershell
+powershell.exe -ExecutionPolicy Bypass -File .\apps\windows\Test-Localization.ps1
+```
+
+Pass `-Cli` to check a packaged executable. The test compares all 13 [translation tables](../apps/windows/Localization) and exercises CLI help, invalid input, environment precedence and English fallback.
 
 For the visual check, export a two-column sheet from a clip that changes from red to blue. With `de_DE` the red frame should appear on the left. With `ar_SA` it should appear on the right. Verify that dimensions keep their original width and height order and no direction markers are visible. In WinUI, check import, settings, progress, update dialogs and preview at 100% and 150% scaling.

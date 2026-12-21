@@ -1,6 +1,6 @@
-# Thumbnail Grid Studio CLI
+# Thumbnail Grid Studio CLI for macOS
 
-The project ships with a native command-line tool: `thumbnail-grid-studio-cli`.
+The [macOS app](../apps/macos/README.md) includes the native command-line tool `thumbnail-grid-studio-cli`.
 
 The CLI uses `LC_ALL`, `LC_MESSAGES` or `LANG` in that order, then the
 macOS language preferences. Unsupported languages fall back to English.
