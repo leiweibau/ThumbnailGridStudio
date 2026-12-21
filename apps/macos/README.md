@@ -2,9 +2,9 @@
 
 Thumbnail Grid Studio is a native macOS app built with SwiftUI that imports multiple videos and exports a video preview image for each one as `JPG` or `PNG`.
 
-![Thumbnail Grid Studio on macOS in dark mode](../../docs/Images/macos-main-window-dark.png)
+![Thumbnail Grid Studio on macOS in dark mode](../../docs/images/macos-main-window-dark.png)
 
-[View the main window in light mode](../../docs/Images/macos-main-window-light.png)
+[View the main window in light mode](../../docs/images/macos-main-window-light.png)
 
 ## Features
 
@@ -22,6 +22,10 @@ The most important capabilities in the current version are:
 - Additional CLI tool for batch contact-sheet export
 
 ## Manual grids (macOS 2.0)
+
+![Manual thumbnail editor on macOS showing a selected frame in a 4 × 4 grid](../../docs/images/macos-manual-thumbnail-editor.png)
+
+Video stills: [Big Buck Bunny](https://peach.blender.org/), © 2008 Blender Foundation, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
 
 Select the pencil next to a video to open the editor. Set rows and columns for that video,
 seek or step through the video frame by frame, and select **Capture**. The next empty

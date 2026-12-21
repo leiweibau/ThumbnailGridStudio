@@ -2,9 +2,9 @@
 
 Thumbnail Grid Studio is a native Windows app built with WinUI 3 and .NET 10 that imports multiple videos and exports a video preview image for each one as `JPG` or `PNG`.
 
-![Thumbnail Grid Studio on Windows in dark mode](../../docs/Images/windows-main-window-dark.png)
+![Thumbnail Grid Studio on Windows in dark mode](../../docs/images/windows-main-window-dark.png)
 
-[View the main window in light mode](../../docs/Images/windows-main-window-light.png)
+[View the main window in light mode](../../docs/images/windows-main-window-light.png)
 
 ## Features
 
@@ -104,7 +104,7 @@ For a UI check, use a five-second clip and capture frames at 4.0 s and 0.5 s. Al
 - `apps/windows/ThumbnailGridStudio.WinUI/Tools/win-x64`: bundled `ffmpeg` and `ffprobe`
 - `apps/windows/build-winui.ps1`: local build script
 - `apps/windows/publish-winui.ps1`: publish script and artifact copy step
-- [Windows screenshots](../../docs/Images) show the main window in light and dark mode.
+- [Windows screenshots](../../docs/images) show the main window in light and dark mode.
 
 ## Build Output
 
