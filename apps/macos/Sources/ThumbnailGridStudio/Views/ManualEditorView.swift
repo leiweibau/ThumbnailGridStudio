@@ -96,13 +96,12 @@ struct ManualEditorView: View {
                 }
                 .disabled(draft.isComplete || noTimeLeft || player.duration <= 0)
                 Spacer()
-                if item.manualGrid != nil {
-                    Button(action: onReset) {
-                        Label(AppStrings.manualReset, systemImage: "arrow.counterclockwise")
-                    }
-                    .labelStyle(.iconOnly)
-                    .help(AppStrings.manualReset)
+                Button(action: onReset) {
+                    Label(AppStrings.manualReset, systemImage: "arrow.counterclockwise")
+                        .labelStyle(.iconOnly)
+                        .foregroundStyle(.red)
                 }
+                .help(AppStrings.manualReset)
             }
             if noTimeLeft {
                 Text(AppStrings.manualNoTimeLeft).font(.caption).foregroundStyle(.secondary)
