@@ -120,7 +120,8 @@ enables the hardened runtime, requests secure timestamps, submits the ZIP with
 
 ## Reproducible Build Notes
 
-- `Scripts/build-ffmpeg.sh` is pinned to FFmpeg revision `30a811cc7d878184646e35fb94e72c5b964d575e`.
+- `Scripts/ffmpeg-version.sh` pins FFmpeg 9.1 (`n9.1`) to commit `74e4393595cf2b5857f0da925c4e0dd74ea306e5`.
+- After changing the pin, rerun `bash Scripts/build-ffmpeg.sh`. Packaging checks both `ffmpeg` and `ffprobe` for the expected version and architecture before building the app.
 - The macOS shell scripts are tracked with LF line endings via Git attributes. Keep those files on LF to avoid `pipefail` shell errors.
 
 ## Running a Local Unsigned Build

@@ -15,8 +15,8 @@ RESOURCES_DIR="$CONTENTS_DIR/Resources"
 TOOLS_DIR="$RESOURCES_DIR/Tools"
 SWIFTPM_BUNDLE_NAME="${EXECUTABLE_NAME}_${EXECUTABLE_NAME}.bundle"
 LOCALIZATION_BUNDLE_NAME="${EXECUTABLE_NAME}_ThumbnailGridStudioLocalization.bundle"
-FFMPEG_X86_DIR="$ROOT_DIR/.cache/ffmpeg-install/x86_64/bin"
-FFMPEG_ARM_DIR="$ROOT_DIR/.cache/ffmpeg-install/arm64/bin"
+source "$ROOT_DIR/Scripts/ffmpeg-version.sh"
+FFMPEG_INSTALL="$ROOT_DIR/.cache/ffmpeg-install"
 ICON_SOURCE="$ROOT_DIR/icon.png"
 ICON_PREPARED="$ROOT_DIR/Resources/AppIconSource.png"
 ICONSET_DIR="/tmp/${EXECUTABLE_NAME}.iconset"
@@ -25,18 +25,21 @@ SWIFTPM_MODULE_CACHE_DIR="$ROOT_DIR/.cache/swiftpm-module"
 CLANG_MODULE_CACHE_DIR="$ROOT_DIR/.cache/clang-module"
 
 require_bundled_tool() {
-  local path="$1"
-  if [ ! -f "$path" ]; then
-    echo "Missing bundled FFmpeg tool: $path" >&2
+  local arch="$1"
+  local path="$FFMPEG_INSTALL/$arch/bin/$2"
+  # Inspect both architectures without requiring Rosetta or an ARM host.
+  if [ ! -x "$path" ] || ! lipo "$path" -verify_arch "$arch" ||
+     ! strings -a "$path" | grep -Fx "$FFMPEG_TAG" >/dev/null; then
+    echo "Expected FFmpeg $FFMPEG_TAG for $arch at $path" >&2
     echo "Run Scripts/build-ffmpeg.sh first." >&2
     exit 1
   fi
 }
 
-require_bundled_tool "$FFMPEG_X86_DIR/ffmpeg"
-require_bundled_tool "$FFMPEG_X86_DIR/ffprobe"
-require_bundled_tool "$FFMPEG_ARM_DIR/ffmpeg"
-require_bundled_tool "$FFMPEG_ARM_DIR/ffprobe"
+for arch in x86_64 arm64; do
+  require_bundled_tool "$arch" ffmpeg
+  require_bundled_tool "$arch" ffprobe
+done
 
 mkdir -p "$SWIFTPM_MODULE_CACHE_DIR" "$CLANG_MODULE_CACHE_DIR"
 
@@ -105,15 +108,10 @@ if [ -f "$ICON_OUTPUT" ]; then
 fi
 copy_swiftpm_resources "$SWIFTPM_BUNDLE_NAME"
 copy_swiftpm_resources "$LOCALIZATION_BUNDLE_NAME"
-for tool in ffmpeg ffprobe; do
-  if [ -f "$FFMPEG_X86_DIR/$tool" ]; then
-    cp "$FFMPEG_X86_DIR/$tool" "$TOOLS_DIR/x86_64/$tool"
-    chmod +x "$TOOLS_DIR/x86_64/$tool"
-  fi
-  if [ -f "$FFMPEG_ARM_DIR/$tool" ]; then
-    cp "$FFMPEG_ARM_DIR/$tool" "$TOOLS_DIR/arm64/$tool"
-    chmod +x "$TOOLS_DIR/arm64/$tool"
-  fi
+for arch in x86_64 arm64; do
+  for tool in ffmpeg ffprobe; do
+    install -m 755 "$FFMPEG_INSTALL/$arch/bin/$tool" "$TOOLS_DIR/$arch/$tool"
+  done
 done
 
 rm -f "$ZIP_PATH"
