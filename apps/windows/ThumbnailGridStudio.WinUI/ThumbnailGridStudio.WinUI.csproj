@@ -27,10 +27,5 @@
     <PackageReference Include="System.Drawing.Common" Version="8.0.12" />
   </ItemGroup>
 
-  <ItemGroup>
-    <Content Include="Tools\**\*" Exclude="Tools\**\.gitkeep">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
-    </Content>
-  </ItemGroup>
+  <Import Project="..\FFmpeg.props" />
 </Project>

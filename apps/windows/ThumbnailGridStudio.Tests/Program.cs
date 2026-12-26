@@ -80,6 +80,20 @@ static Color Center(byte[] jpeg)
 }
 
 var tools = FfmpegService.ResolveTools();
+foreach (var path in new[] { tools.FfmpegPath, tools.FfprobePath })
+{
+    var name = Path.GetFileNameWithoutExtension(path);
+    Check(Path.GetFullPath(path).StartsWith(Path.Join(AppContext.BaseDirectory, "Tools") + Path.DirectorySeparatorChar,
+        StringComparison.OrdinalIgnoreCase), $"Using bundled {name}");
+    using var process = Process.Start(new ProcessStartInfo(path, "-version")
+    {
+        UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true
+    })!;
+    var output = await process.StandardOutput.ReadToEndAsync();
+    await process.WaitForExitAsync();
+    Check(process.ExitCode == 0 && System.Text.RegularExpressions.Regex.IsMatch(output, $@"^{name} version n?9\.1[-\s]"),
+        $"{name} 9.1 is available");
+}
 var processor = new VideoProcessingService(tools);
 var directory = Directory.CreateTempSubdirectory("tgs-grid-tests-");
 var token = CancellationToken.None;

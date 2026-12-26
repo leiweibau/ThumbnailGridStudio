@@ -14,7 +14,7 @@ The most important capabilities in the current version are:
 - Contact sheet style video preview export with timestamps on every thumbnail
 - Per-video manual grids with frame stepping, capture, and automatic gap filling
 - Configurable grid, thumbnail size, spacing, colors, metadata visibility, and font sizes
-- Built-in `ffmpeg` and `ffprobe` for broader format support such as `mkv`, `avi`, and `webm`
+- Bundled FFmpeg 9.1 and FFprobe 9.1 for video decoding and metadata
 - Windows 11 style custom title bar and controls
 - Persistent settings and separate window sizes, positions, and maximized states for the main window and manual editor
 - UI localization in 13 languages based on the Windows display language
@@ -52,10 +52,19 @@ For publish output:
 powershell -ExecutionPolicy Bypass -File .\apps\windows\publish-winui.ps1 -Configuration Release -Runtime win-x64 -Platform x64
 ```
 
-The publish script also places `ThumbnailGridStudio-cli.exe` in the same app directory
-(`apps/windows/dist/Thumbnail Grid Studio`) and includes it in the generated ZIP.
-The GUI and CLI are framework-dependent; the publish script additionally downloads
-`dotnet-runtime-10.0.3-win-x64.exe` into the same directory so the required runtime can be installed offline.
+The published GUI and `cli/ThumbnailGridStudio-cli.exe` share the tools under `Tools/win-x64`.
+Keep both executables and their DLLs together when copying the app. The x64 build uses
+[Gyan's FFmpeg 9.1 shared release](https://github.com/GyanD/codexffmpeg/releases/tag/9.1)
+from the [same FFmpeg revision as macOS](https://github.com/FFmpeg/FFmpeg/commit/74e4393595cf2b5857f0da925c4e0dd74ea306e5).
+The tools are included in the repository. To restore them from the pinned archive with
+SHA-256 verification, run the following command from the repository root.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\apps\windows\ThumbnailGridStudio.WinUI\Scripts\download-ffmpeg.ps1 -Architecture win-x64
+```
+
+The GUI and CLI require .NET 10. The publish script includes
+`dotnet-runtime-10.0.3-win-x64.exe` in the app folder for offline installation.
 
 Build CLI:
 

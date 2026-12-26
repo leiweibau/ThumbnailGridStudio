@@ -1,38 +1,56 @@
 param(
     [ValidateSet("win-x64", "win-arm64")]
-    [string]$Architecture = "win-x64"
+    [string]$Architecture = "win-x64",
+    [string]$ArchivePath
 )
 
 $ErrorActionPreference = "Stop"
-
 $root = Split-Path -Parent $PSScriptRoot
-$targetDir = Join-Path $root ("Tools\" + $Architecture)
-New-Item -ItemType Directory -Path $targetDir -Force | Out-Null
+$targetDir = Join-Path $root "Tools\$Architecture"
 
-if ($Architecture -eq "win-arm64") {
-    $url = "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials-arm64.zip"
-}
-else {
-    $url = "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip"
-}
-
-$archivePath = Join-Path $env:TEMP ("ffmpeg-" + $Architecture + "-" + [Guid]::NewGuid().ToString("N") + ".zip")
-Write-Host "Lade herunter: $url"
-Invoke-WebRequest -Uri $url -OutFile $archivePath
-
-$extractDir = Join-Path $env:TEMP ("ffmpeg-extract-" + [Guid]::NewGuid().ToString("N"))
-New-Item -ItemType Directory -Path $extractDir -Force | Out-Null
-Expand-Archive -Path $archivePath -DestinationPath $extractDir -Force
-
-$ffmpeg = Get-ChildItem -Path $extractDir -Recurse -Filter ffmpeg.exe | Select-Object -First 1
-$ffprobe = Get-ChildItem -Path $extractDir -Recurse -Filter ffprobe.exe | Select-Object -First 1
-if (-not $ffmpeg -or -not $ffprobe) {
-    throw "ffmpeg.exe oder ffprobe.exe nicht im Archiv gefunden."
+# Use versioned shared builds so FFmpeg and FFprobe use the same libraries.
+if ($Architecture -eq "win-x64") {
+    $package = "ffmpeg-9.1-full_build-shared"
+    $url = "https://github.com/GyanD/codexffmpeg/releases/download/9.1/$package.zip"
+    $sha256 = "d010a19b78d5eae62dca8d4c7f195acd56dae8ed6fb85f72821edd9437da2898"
+    $license = "LICENSE"
+} else {
+    $package = "ffmpeg-n9.1-7-gb19b76de55-winarm64-gpl-shared-9.1"
+    $url = "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/$package.zip"
+    $sha256 = "5345e39b2db418beea68b6a89786510136075ab01c2ac4907d2fca0a5279197a"
+    $license = "LICENSE.txt"
 }
 
-Copy-Item $ffmpeg.FullName (Join-Path $targetDir "ffmpeg.exe") -Force
-Copy-Item $ffprobe.FullName (Join-Path $targetDir "ffprobe.exe") -Force
+$download = -not $ArchivePath
+try {
+    if ($download) {
+        $ArchivePath = Join-Path $env:TEMP ("ffmpeg-" + [Guid]::NewGuid().ToString("N") + ".zip")
+        Write-Host "Downloading $url"
+        Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $ArchivePath
+    }
 
-Remove-Item $archivePath -Force -ErrorAction SilentlyContinue
-Remove-Item $extractDir -Recurse -Force -ErrorAction SilentlyContinue
-Write-Host "Fertig. Tools liegen in: $targetDir"
+    if ((Get-FileHash -LiteralPath $ArchivePath -Algorithm SHA256).Hash -ne $sha256) {
+        throw "SHA-256 mismatch for $package.zip"
+    }
+
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $archive = [IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $ArchivePath).Path)
+    try {
+        $files = $archive.Entries | Where-Object {
+            $_.FullName -match "^$([regex]::Escape($package))/bin/(ffmpeg\.exe|ffprobe\.exe|[^/]+\.dll)$"
+        }
+        New-Item -ItemType Directory -Path $targetDir -Force | Out-Null
+        foreach ($entry in $files) {
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, (Join-Path $targetDir $entry.Name), $true)
+        }
+        [IO.Compression.ZipFileExtensions]::ExtractToFile(
+            $archive.GetEntry("$package/$license"), (Join-Path $targetDir "LICENSE-FFmpeg.txt"), $true)
+    } finally {
+        $archive.Dispose()
+    }
+} finally {
+    if ($download -and (Test-Path -LiteralPath $ArchivePath)) {
+        Remove-Item -LiteralPath $ArchivePath -Force
+    }
+}
+Write-Host "Installed FFmpeg and FFprobe 9.1 in $targetDir"

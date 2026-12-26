@@ -1,0 +1,15 @@
+<Project>
+  <!-- The packaged CLI shares the GUI's Tools directory. Standalone builds
+       and the test runner need the executables and their adjacent DLLs. -->
+  <PropertyGroup>
+    <FFmpegRid Condition="'$(RuntimeIdentifier)' == 'win-arm64' or '$(Platform)' == 'ARM64'">win-arm64</FFmpegRid>
+    <FFmpegRid Condition="'$(FFmpegRid)' == ''">win-x64</FFmpegRid>
+    <FFmpegDir>$(MSBuildThisFileDirectory)ThumbnailGridStudio.WinUI\Tools\$(FFmpegRid)</FFmpegDir>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(UseParentFFmpegTools)' != 'true'">
+    <Content Include="$(FFmpegDir)\*" Exclude="$(FFmpegDir)\.gitkeep"
+             Link="Tools\$(FFmpegRid)\%(Filename)%(Extension)"
+             CopyToOutputDirectory="IfDifferent"
+             CopyToPublishDirectory="IfDifferent" />
+  </ItemGroup>
+</Project>

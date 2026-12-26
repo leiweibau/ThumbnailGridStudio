@@ -152,6 +152,7 @@ function Publish-CliArtifacts(
         "-r", $runtime,
         "--self-contained", "false",
         "-p:UseAppHost=true",
+        "-p:UseParentFFmpegTools=true",
         "-p:PublishSingleFile=false",
         "-p:Platform=$platform",
         "-o", $cliOutputDir
@@ -169,6 +170,28 @@ function Publish-CliArtifacts(
     Write-Host "Published CLI artifacts to $cliOutputDir"
 }
 
+function Test-FFmpegBundle([string]$publishDir, [string]$runtime) {
+    $tools = Join-Path $publishDir "Tools\$runtime"
+    foreach ($file in "ffmpeg.exe", "ffprobe.exe", "avcodec-63.dll", "avdevice-63.dll", "avfilter-12.dll",
+                      "avformat-63.dll", "avutil-61.dll", "swresample-7.dll", "swscale-10.dll", "LICENSE-FFmpeg.txt") {
+        if (-not (Test-Path -LiteralPath (Join-Path $tools $file) -PathType Leaf)) {
+            throw "Missing $file in $tools. Run ThumbnailGridStudio.WinUI\Scripts\download-ffmpeg.ps1 -Architecture $runtime."
+        }
+    }
+
+    # Cross-publishing ARM64 on x64 cannot run the target binaries.
+    if ($runtime -eq "win-arm64" -and [Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne "Arm64") {
+        return
+    }
+    foreach ($tool in "ffmpeg", "ffprobe") {
+        $version = & (Join-Path $tools "$tool.exe") -version
+        if ($LASTEXITCODE -ne 0 -or $version[0] -notmatch "^$tool version n?9\.1(-|\s)") {
+            throw "Expected $tool 9.1 in $tools."
+        }
+        Write-Host $version[0]
+    }
+}
+
 function Create-CliLauncher([string]$publishDir) {
     $launcherPath = Join-Path $publishDir "ThumbnailGridStudio-cli.cmd"
     $launcherContent = @"
@@ -176,8 +199,8 @@ function Create-CliLauncher([string]$publishDir) {
 setlocal
 set "SCRIPT_DIR=%~dp0"
 set "CLI_EXE=%SCRIPT_DIR%cli\ThumbnailGridStudio-cli.exe"
-set "THUMBNAIL_GRID_STUDIO_FFMPEG=%SCRIPT_DIR%Tools\win-x64\ffmpeg.exe"
-set "THUMBNAIL_GRID_STUDIO_FFPROBE=%SCRIPT_DIR%Tools\win-x64\ffprobe.exe"
+set "THUMBNAIL_GRID_STUDIO_FFMPEG=%SCRIPT_DIR%Tools\$Runtime\ffmpeg.exe"
+set "THUMBNAIL_GRID_STUDIO_FFPROBE=%SCRIPT_DIR%Tools\$Runtime\ffprobe.exe"
 if not exist "%CLI_EXE%" (
   echo Fehler: CLI nicht gefunden: "%CLI_EXE%"
   exit /b 1
@@ -282,6 +305,7 @@ if ($LASTEXITCODE -ne 0) {
     exit $LASTEXITCODE
 }
 
+Test-FFmpegBundle -publishDir $publishOutputDir -runtime $Runtime
 Copy-WinUIXamlArtifacts -projectPath $project -configuration $Configuration -platform $Platform -runtime $Runtime -publishDir $publishOutputDir
 
 if ($IncludeCli) {

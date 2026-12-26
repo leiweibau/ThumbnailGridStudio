@@ -384,7 +384,7 @@ public sealed partial class VideoProcessingService
         }
 
         arguments.AddRange([
-            "-vsync", "vfr",
+            "-fps_mode", "vfr",
             "-c:v", "bmp",
             outputPath
         ]);

@@ -8,11 +8,11 @@
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="..\Localization\*.json" LogicalName="Localization.%(Filename).json" WithCulture="false" />
-    <Content Include="$(Gui)\Tools\win-x64\*.exe" Link="Tools\win-x64\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="$(Gui)\Helpers\ObservableObject.cs;$(Gui)\Models\*.cs" />
     <Compile Include="$(Gui)\Services\FfmpegService.cs;$(Gui)\Services\VideoProcessingService.cs;$(Gui)\Services\ManualFrameExtraction.cs" />
     <Compile Include="$(Gui)\Services\ManualPreviews.cs" />
     <Compile Include="$(Gui)\Services\ContactSheetRenderer.cs;$(Gui)\Services\Localizer.cs;$(Gui)\Services\OutputPathResolver.cs;$(Gui)\Services\VideoExport.cs;$(Gui)\Services\RollingTaskPool.cs" />
     <PackageReference Include="System.Drawing.Common" Version="8.0.12" />
   </ItemGroup>
+  <Import Project="..\FFmpeg.props" />
 </Project>

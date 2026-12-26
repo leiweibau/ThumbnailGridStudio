@@ -10,7 +10,7 @@ Diese Windows-App portiert die Kernidee der Swift-Version nach WinUI 3 und .NET:
 ## Voraussetzungen
 
 - Windows 10/11
-- .NET 8 SDK
+- .NET 10 SDK
 - WinUI Workload (Visual Studio 2022 mit Windows App SDK)
 
 ## FFmpeg einbinden
@@ -21,14 +21,9 @@ Die App sucht in dieser Reihenfolge:
 2. `Tools\win-x64\` oder `Tools\win-arm64\` (im App-Ausgabeverzeichnis)
 3. System-`PATH`
 
-Im Projekt sind dafür diese Ordner vorgesehen:
+Für Windows x64 enthält das Projekt FFmpeg und FFprobe 9.1 in `Tools/win-x64`. Beide Programme verwenden die DLLs aus demselben Ordner. GUI und CLI teilen sich diese Dateien im veröffentlichten Paket.
 
-- `Tools/win-x64/ffmpeg.exe`
-- `Tools/win-x64/ffprobe.exe`
-- `Tools/win-arm64/ffmpeg.exe`
-- `Tools/win-arm64/ffprobe.exe`
-
-Optionales Download-Skript:
+Mit diesem Skript lassen sich die Tools wiederherstellen. Es prüft vor dem Entpacken die SHA-256-Prüfsumme. Für einen ARM64-Build zuerst das Skript mit `-Architecture win-arm64` ausführen. Mit `-ArchivePath` lässt sich ein bereits heruntergeladenes ZIP verwenden.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\Scripts\download-ffmpeg.ps1 -Architecture win-x64
