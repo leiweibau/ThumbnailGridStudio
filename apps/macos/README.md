@@ -41,6 +41,18 @@ order, using the global thumbnail size, metadata and separate-image settings. If
 cannot play natively, the editor prepares a temporary playback copy. Some codecs require
 a lower-resolution preview without audio. This does not change the source or export.
 
+## Export Safety and Limits
+
+The app never replaces an existing contact sheet or separate-image folder. For
+conflicting names in one batch, the first listed video gets the destination;
+later conflicts are reported in the list. Use different names or output folders.
+Stop cancels pending work and keeps completed exports.
+
+Contact sheets are limited to 32 million pixels and 16,384 pixels per side,
+including headers and spacing. Large grids reduce parallelism automatically.
+Previews are capped at 1,600 pixels on the longer side, with up to 12 in memory.
+An evicted preview is read back from its exported file when selected.
+
 ## Requirements
 
 - macOS 13 or newer

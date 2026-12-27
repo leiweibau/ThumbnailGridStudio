@@ -85,7 +85,7 @@ final class ManualPlaybackFile: Sendable {
                 "-c:v", "mpeg4", "-bf", "0", "-g", "12", "-q:v", "4", "-pix_fmt", "yuv420p"
             ]
         }
-        _ = try await VideoProcessingService.runTool("ffmpeg", arguments: arguments + [movie.url.path])
+        _ = try await VideoProcessingService.runTool("ffmpeg", arguments: arguments + [movie.url.path], timeout: 3600)
         return movie
     }
 }

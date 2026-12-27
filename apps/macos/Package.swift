@@ -18,13 +18,14 @@ let package = Package(
         )
     ],
     targets: [
+        .target(name: "MediaSupport"),
         .target(
             name: "ThumbnailGridStudioLocalization",
             resources: [.process("Resources")]
         ),
         .executableTarget(
             name: "ThumbnailGridStudio",
-            dependencies: ["ThumbnailGridStudioLocalization"],
+            dependencies: ["ThumbnailGridStudioLocalization", "MediaSupport"],
             path: "Sources/ThumbnailGridStudio",
             resources: [
                 .process("Resources")
@@ -32,12 +33,12 @@ let package = Package(
         ),
         .executableTarget(
             name: "ThumbnailGridStudioCLI",
-            dependencies: ["ThumbnailGridStudioLocalization"],
+            dependencies: ["ThumbnailGridStudioLocalization", "MediaSupport"],
             path: "Sources/ThumbnailGridStudioCLI"
         ),
         .testTarget(
             name: "ThumbnailGridStudioTests",
-            dependencies: ["ThumbnailGridStudio", "ThumbnailGridStudioLocalization"],
+            dependencies: ["ThumbnailGridStudio", "ThumbnailGridStudioLocalization", "MediaSupport"],
             path: "Tests/ThumbnailGridStudioTests"
         )
     ]

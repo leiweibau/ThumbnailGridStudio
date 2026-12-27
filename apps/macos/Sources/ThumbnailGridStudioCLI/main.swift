@@ -1,4 +1,5 @@
 import AppKit
+import MediaSupport
 import Foundation
 import ThumbnailGridStudioLocalization
 
@@ -125,7 +126,7 @@ private struct ThumbnailFrame {
 }
 
 private enum CLIRunner {
-    private static let cliVersion = "2.0.0"
+    private static let cliVersion = "2.0.1"
 
     @MainActor
     static func run() throws {
@@ -147,6 +148,16 @@ private enum CLIRunner {
         let fallback = loadGUISettingsFallback()
         let outputDirectoryURL = URL(fileURLWithPath: outputDirectory, isDirectory: true)
         try FileManager.default.createDirectory(at: outputDirectoryURL, withIntermediateDirectories: true)
+
+        let format = (options.format ?? fallback.exportFormat ?? "jpg").lowercased() == "png" ? "png" : "jpg"
+        var targets = ExportTargets()
+        for inputFile in options.inputFiles {
+            let name = URL(fileURLWithPath: inputFile).deletingPathExtension().lastPathComponent + "." + format
+            guard targets.reserve(sheet: name),
+                  !FileManager.default.fileExists(atPath: outputDirectoryURL.appendingPathComponent(name).path) else {
+                throw CLIError.executionFailed(localization.format("error.export_exists", name))
+            }
+        }
 
         for inputFile in options.inputFiles {
             let inputURL = URL(fileURLWithPath: inputFile)
@@ -273,7 +284,8 @@ private enum CLIRunner {
     }
 
     private static func parsePositiveInt(_ raw: String, name: String) throws -> Int {
-        guard let value = Int(raw), value > 0 else {
+        let limit = name == "--columns" || name == "--rows" ? 100 : Int(SheetCanvas.maxSide)
+        guard let value = Int(raw), (1...limit).contains(value) else {
             throw CLIError.invalidArgument(invalidValue(name, raw, expected: localization.text("cli.expected.positive_integer")))
         }
         return value
@@ -287,7 +299,7 @@ private enum CLIRunner {
     }
 
     private static func parsePositiveCGFloat(_ raw: String, name: String) throws -> CGFloat {
-        guard let value = Double(raw), value > 0 else {
+        guard let value = Double(raw), value.isFinite, value > 0, value <= 256 else {
             throw CLIError.invalidArgument(invalidValue(name, raw, expected: localization.text("cli.expected.positive_number")))
         }
         return CGFloat(value)
@@ -315,48 +327,36 @@ private enum CLIRunner {
 
         let info = try readVideoInfo(inputURL: inputURL, ffprobePath: ffprobePath)
         let resolved = resolveRenderOptions(cli: options, fallback: fallback, video: info)
+        guard resolved.columns <= 100, resolved.rows <= 100, resolved.columns * resolved.rows <= 100,
+              SheetCanvas.accepts(canvasSize(options: resolved, audioCount: max(1, info.audioCodecs.count))) else {
+            throw CLIError.invalidArgument(localization.text("error.sheet_too_large"))
+        }
 
         let baseName = inputURL.deletingPathExtension().lastPathComponent
         let outputURL = outputDirectory.appendingPathComponent("\(baseName).\(resolved.format)")
 
         let timestamps = frameTimes(duration: max(info.duration, 0.1), count: max(resolved.columns * resolved.rows, 1))
-        let tempDirectory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: tempDirectory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: tempDirectory) }
-
+        let filter =
+            "scale=w=\(resolved.thumbnailWidth):h=\(resolved.thumbnailHeight):force_original_aspect_ratio=decrease," +
+            "pad=\(resolved.thumbnailWidth):\(resolved.thumbnailHeight):(ow-iw)/2:(oh-ih)/2:color=black"
+        let size = CGSize(width: resolved.thumbnailWidth, height: resolved.thumbnailHeight)
+        let linear = FrameExtraction.isElementaryM4V(inputURL)
         var frames: [ThumbnailFrame] = []
-        frames.reserveCapacity(timestamps.count)
-
-        for (index, timestamp) in timestamps.enumerated() {
-            let frameURL = tempDirectory.appendingPathComponent("thumb-\(index).bmp")
-            let filter =
-                "scale=w=\(resolved.thumbnailWidth):h=\(resolved.thumbnailHeight):force_original_aspect_ratio=decrease," +
-                "pad=\(resolved.thumbnailWidth):\(resolved.thumbnailHeight):(ow-iw)/2:(oh-ih)/2:color=black"
-
-            let (_, _, stderr) = try runProcess(
-                executable: ffmpegPath,
-                arguments: [
-                    "-y",
-                    "-hide_banner",
-                    "-loglevel", "error",
-                    "-nostdin",
-                    "-ss", String(format: "%.3f", locale: Locale(identifier: "en_US_POSIX"), timestamp),
-                    "-i", inputURL.path,
-                    "-frames:v", "1",
-                    "-vf", filter,
-                    "-c:v", "bmp",
-                    frameURL.path
-                ],
-                timeoutSeconds: 60
-            )
-
-            let trimmed = stderr.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !trimmed.isEmpty {
-                print(trimmed)
+        if let args = FrameExtraction.batch(url: inputURL, times: timestamps, filter: filter, size: size, linear: linear) {
+            let result = try runProcess(executable: ffmpegPath, arguments: args, timeoutSeconds: linear ? 600 : 120)
+            if let images = FrameExtraction.splitBMPs(result.data, count: timestamps.count) {
+                for (bytes, time) in zip(images, timestamps) {
+                    if let image = NSImage(data: bytes) { frames.append(ThumbnailFrame(image: image, timestamp: time)) }
+                }
             }
-
-            guard let image = NSImage(contentsOf: frameURL) else { continue }
-            frames.append(ThumbnailFrame(image: image, timestamp: timestamp))
+        }
+        if frames.count != timestamps.count {
+            frames.removeAll()
+            for time in timestamps {
+                let args = FrameExtraction.single(url: inputURL, time: time, filter: filter, linear: linear)
+                let result = try runProcess(executable: ffmpegPath, arguments: args, timeoutSeconds: linear ? 600 : 60)
+                if let image = NSImage(data: result.data) { frames.append(ThumbnailFrame(image: image, timestamp: time)) }
+            }
         }
 
         guard !frames.isEmpty else {
@@ -445,6 +445,7 @@ private enum CLIRunner {
         guard let value else { return nil }
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let parsed = Int(trimmed), parsed > 0 else { return nil }
+        if parsed > Int(SheetCanvas.maxSide) { return Int(SheetCanvas.maxSide) }
         return parsed
     }
 
@@ -466,7 +467,7 @@ private enum CLIRunner {
 
         let spacing: Int? = {
             if let text = stringValue(domain["settings.thumbnailSpacingText"]), let value = Int(text), value >= 0 { return value }
-            if let number = numberValue(domain["settings.thumbnailSpacing"]), number >= 0 { return Int(number.rounded()) }
+            if let number = numberValue(domain["settings.thumbnailSpacing"]), number >= 0, number <= SheetCanvas.maxSide { return Int(number.rounded()) }
             return nil
         }()
 
@@ -541,7 +542,7 @@ private enum CLIRunner {
     }
 
     private static func positiveCGFloat(from value: Any?) -> CGFloat? {
-        guard let number = numberValue(value), number > 0 else { return nil }
+        guard let number = numberValue(value), number.isFinite, number > 0, number <= 256 else { return nil }
         return CGFloat(number)
     }
 
@@ -557,7 +558,7 @@ private enum CLIRunner {
         let values = try inputURL.resourceValues(forKeys: [.fileSizeKey])
         let fileSizeBytes = Int64(values.fileSize ?? 0)
 
-        let (_, stdout, stderr) = try runProcess(
+        let probe = try runProcess(
             executable: ffprobePath,
             arguments: [
                 "-v", "error",
@@ -568,15 +569,21 @@ private enum CLIRunner {
             timeoutSeconds: 30
         )
 
-        let errorMessage = stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+        let errorMessage = probe.diagnostics.trimmingCharacters(in: .whitespacesAndNewlines)
         if !errorMessage.isEmpty {
             throw CLIError.executionFailed(localization.format("cli.error.probe", inputURL.lastPathComponent, errorMessage))
         }
 
-        let data = Data(stdout.utf8)
-        let parsed = try JSONDecoder().decode(FFprobeResponse.self, from: data)
-        let duration = Double(parsed.format?.duration ?? "") ?? 0
+        let parsed = try JSONDecoder().decode(FFprobeResponse.self, from: probe.data)
+        var duration = Double(parsed.format?.duration ?? "") ?? 0
         let videoStream = parsed.streams.first(where: { $0.codecType == "video" })
+        if duration <= 0, videoStream != nil {
+            let count = try runProcess(executable: ffprobePath, arguments: FrameExtraction.countArguments + [inputURL.path], timeoutSeconds: 600)
+            duration = try FrameExtraction.countedDuration(count.data)
+        }
+        guard videoStream != nil, duration.isFinite, duration > 0, duration < Double(Int64.max) / 1e9 else {
+            throw CLIError.executionFailed(localization.text("error.unreadable_video"))
+        }
         let audioCodecs = parsed.streams
             .filter { $0.codecType == "audio" }
             .map { formatAudioCodecEntry(codec: $0.codecName, language: $0.tags?.language, bitrateBitsPerSecond: parseBitrateBitsPerSecond($0.bitRate)) }
@@ -589,7 +596,7 @@ private enum CLIRunner {
         )
 
         return VideoInfo(
-            duration: duration.isFinite && duration > 0 ? duration : 1,
+            duration: duration,
             width: width,
             height: height,
             fileSizeBytes: fileSizeBytes,
@@ -642,21 +649,14 @@ private enum CLIRunner {
 
         let thumbnailSize = CGSize(width: CGFloat(options.thumbnailWidth), height: CGFloat(options.thumbnailHeight))
         let spacing = CGFloat(options.spacing)
-        let gridWidth = CGFloat(options.columns) * thumbnailSize.width + CGFloat(max(options.columns - 1, 0)) * spacing
-        let gridHeight = CGFloat(options.rows) * thumbnailSize.height + CGFloat(max(options.rows - 1, 0)) * spacing
         let audioCodecTexts = formatAudioCodecs(info.audioCodecs)
-        let headerHeight = calculatedHeaderHeight(options: options, audioTrackCount: audioCodecTexts.count)
-
-        let canvasSize = CGSize(
-            width: horizontalPadding * 2 + gridWidth,
-            height: verticalPadding * 2 + headerHeight + gridHeight
-        )
+        let canvasSize = canvasSize(options: options, audioCount: audioCodecTexts.count)
+        let gridWidth = canvasSize.width - horizontalPadding * 2
 
         let bounds = CGRect(origin: .zero, size: canvasSize)
         let direction = ContactSheetDirection(isRightToLeft: localization.isRightToLeft)
         let paragraphStyle = direction.textStyle()
-        let image = NSImage(size: canvasSize)
-        image.lockFocus()
+        let canvas = try SheetCanvas(size: canvasSize)
         color(fromHex: options.backgroundHex).setFill()
         NSBezierPath(rect: NSRect(origin: .zero, size: canvasSize)).fill()
 
@@ -803,8 +803,17 @@ private enum CLIRunner {
             }
         }
 
-        image.unlockFocus()
+        let image = try canvas.finish()
         try write(image: image, to: outputURL, format: options.format)
+    }
+
+    private static func canvasSize(options: ResolvedRenderOptions, audioCount: Int) -> CGSize {
+        let header = calculatedHeaderHeight(options: options, audioTrackCount: audioCount)
+        let spacing = CGFloat(options.spacing)
+        return CGSize(
+            width: 56 + CGFloat(options.columns) * CGFloat(options.thumbnailWidth) + CGFloat(options.columns - 1) * spacing,
+            height: 56 + header + CGFloat(options.rows) * CGFloat(options.thumbnailHeight) + CGFloat(options.rows - 1) * spacing
+        )
     }
 
     private static func calculatedHeaderHeight(options: ResolvedRenderOptions, audioTrackCount: Int) -> CGFloat {
@@ -983,9 +992,10 @@ private enum CLIRunner {
     }
 
     private static func write(image: NSImage, to url: URL, format: String) throws {
-        guard let bitmapRep = srgbBitmapRepresentation(from: image) else {
+        guard let pixels = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
             throw CLIError.executionFailed(localization.text("cli.error.encode"))
         }
+        let bitmapRep = NSBitmapImageRep(cgImage: pixels)
 
         let data: Data?
         if format == "png" {
@@ -1003,97 +1013,26 @@ private enum CLIRunner {
         guard let outputData = data else {
             throw CLIError.executionFailed(localization.format("cli.error.image_format", format.uppercased()))
         }
-        try outputData.write(to: url)
-    }
-
-    private static func srgbBitmapRepresentation(from image: NSImage) -> NSBitmapImageRep? {
-        guard let sourceCGImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
-            guard let tiff = image.tiffRepresentation else { return nil }
-            return NSBitmapImageRep(data: tiff)
-        }
-        let targetWidth = max(Int(image.size.width.rounded()), 1)
-        let targetHeight = max(Int(image.size.height.rounded()), 1)
-        guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) else {
-            guard let tiff = image.tiffRepresentation else { return nil }
-            return NSBitmapImageRep(data: tiff)
-        }
-        guard let context = CGContext(
-            data: nil,
-            width: targetWidth,
-            height: targetHeight,
-            bitsPerComponent: 8,
-            bytesPerRow: 0,
-            space: colorSpace,
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ) else {
-            guard let tiff = image.tiffRepresentation else { return nil }
-            return NSBitmapImageRep(data: tiff)
-        }
-
-        context.interpolationQuality = .high
-        context.draw(
-            sourceCGImage,
-            in: CGRect(x: 0, y: 0, width: targetWidth, height: targetHeight)
-        )
-
-        guard let converted = context.makeImage() else {
-            guard let tiff = image.tiffRepresentation else { return nil }
-            return NSBitmapImageRep(data: tiff)
-        }
-        return NSBitmapImageRep(cgImage: converted)
+        try outputData.write(to: url, options: .withoutOverwriting)
     }
 
     private static func runProcess(
-        executable: String,
-        arguments: [String],
-        timeoutSeconds: TimeInterval = 120
-    ) throws -> (Int32, String, String) {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: executable)
-        process.arguments = arguments
-
-        let tempDirectory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: tempDirectory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: tempDirectory) }
-
-        let stdoutURL = tempDirectory.appendingPathComponent("stdout.txt")
-        let stderrURL = tempDirectory.appendingPathComponent("stderr.txt")
-        FileManager.default.createFile(atPath: stdoutURL.path, contents: nil)
-        FileManager.default.createFile(atPath: stderrURL.path, contents: nil)
-
-        let stdoutHandle = try FileHandle(forWritingTo: stdoutURL)
-        let stderrHandle = try FileHandle(forWritingTo: stderrURL)
-        process.standardOutput = stdoutHandle
-        process.standardError = stderrHandle
-
-        try process.run()
-        let deadline = Date().addingTimeInterval(timeoutSeconds)
-        while process.isRunning && Date() < deadline {
-            Thread.sleep(forTimeInterval: 0.1)
+        executable: String, arguments: [String], timeoutSeconds: TimeInterval
+    ) throws -> MediaProcess.Output {
+        let url = URL(fileURLWithPath: executable)
+        let result: MediaProcess.Output
+        do {
+            result = try MediaProcess(executable: url, arguments: arguments, timeout: timeoutSeconds).runBlocking()
+        } catch MediaProcess.Failure.timedOut {
+            throw CLIError.executionTimedOut(localization.format("cli.error.timeout", Int32(timeoutSeconds), url.lastPathComponent))
         }
-        if process.isRunning {
-            process.terminate()
-            throw CLIError.executionTimedOut(localization.format("cli.error.timeout", Int32(timeoutSeconds), URL(fileURLWithPath: executable).lastPathComponent))
-        }
-        try stdoutHandle.close()
-        try stderrHandle.close()
-
-        let stdoutData = (try? Data(contentsOf: stdoutURL)) ?? Data()
-        let stderrData = (try? Data(contentsOf: stderrURL)) ?? Data()
-        let stdout = String(data: stdoutData, encoding: .utf8) ?? ""
-        let stderr = String(data: stderrData, encoding: .utf8) ?? ""
-
-        let exitCode = process.terminationStatus
-        if exitCode != 0 {
-            let message = stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+        if result.status != 0 {
+            let message = result.diagnostics.trimmingCharacters(in: .whitespacesAndNewlines)
             throw CLIError.executionFailed(
-                message.isEmpty
-                    ? localization.format("cli.error.command_failed", executable, exitCode)
-                    : message
+                message.isEmpty ? localization.format("cli.error.command_failed", executable, result.status) : message
             )
         }
-
-        return (exitCode, stdout, stderr)
+        return result
     }
 
     private static func resolveToolPath(explicitEnvName: String, toolName: String) throws -> String {

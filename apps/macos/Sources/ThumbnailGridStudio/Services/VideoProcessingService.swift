@@ -1,4 +1,6 @@
 import AVFoundation
+import MediaSupport
+import ThumbnailGridStudioLocalization
 import AppKit
 import Darwin
 import Foundation
@@ -119,6 +121,9 @@ enum VideoProcessingService {
         let previewSize = fullResolutionFrameHandler == nil ? maxSize : .zero
         let generator: AVAssetImageGenerator?
         if prefersFFmpeg(for: url) {
+            if fullResolutionFrameHandler == nil, timestamps.count > 1 {
+                return try await parallelPreviews(url: url, timestamps: timestamps, maxSize: maxSize)
+            }
             generator = nil
         } else {
             let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
@@ -172,6 +177,26 @@ enum VideoProcessingService {
         return frames
     }
 
+    private static func parallelPreviews(
+        url: URL, timestamps: [TimeInterval], maxSize: CGSize
+    ) async throws -> [ThumbnailFrame] {
+        let unique = Set(timestamps)
+        return try await withThrowingTaskGroup(of: ThumbnailFrame.self) { group in
+            for time in unique {
+                group.addTask {
+                    let image = try await manualFFmpegImage(for: url, at: time, maxSize: maxSize)
+                    return ThumbnailFrame(image: image, timestamp: time)
+                }
+            }
+            var frames: [TimeInterval: ThumbnailFrame] = [:]
+            for try await frame in group { frames[frame.timestamp] = frame }
+            return try timestamps.map { time in
+                guard let frame = frames[time] else { throw VideoProcessingError.noFramesGenerated }
+                return frame
+            }
+        }
+    }
+
     private static func manualFFmpegImage(
         for url: URL, at timestamp: TimeInterval, maxSize: CGSize
     ) async throws -> NSImage {
@@ -185,20 +210,14 @@ enum VideoProcessingService {
         if maxSize.width > 0, maxSize.height > 0 {
             filter += ",scale=w=\(Int(maxSize.width.rounded())):h=\(Int(maxSize.height.rounded())):force_original_aspect_ratio=decrease"
         }
-        await ffmpegFrameLimiter.acquire()
-        let data: Data
-        do {
-            try Task.checkCancellation()
-            data = try await runTool("ffmpeg", arguments: [
-                "-loglevel", "error", "-nostdin", "-xerror", "-copyts", "-start_at_zero",
-                "-ss", seek, "-noaccurate_seek", "-i", url.path, "-map", "0:V:0",
-                "-vf", filter, "-frames:v", "1", "-c:v", "bmp", "-f", "image2pipe", "pipe:1"
-            ])
-        } catch {
-            await ffmpegFrameLimiter.release()
-            throw error
-        }
-        await ffmpegFrameLimiter.release()
+        let linear = FrameExtraction.isElementaryM4V(url)
+        let seekArgs = linear ? [] : ["-ss", seek, "-noaccurate_seek"]
+        let data = try await limitedFrameData([
+            "-loglevel", "error", "-nostdin", "-xerror", "-copyts", "-start_at_zero"
+        ] + seekArgs + [
+            "-i", url.path, "-map", "0:V:0", "-vf", filter,
+            "-frames:v", "1", "-c:v", "bmp", "-f", "image2pipe", "pipe:1"
+        ], timeout: linear ? 600 : 120)
         try Task.checkCancellation()
         guard let image = NSImage(data: data) else { throw VideoProcessingError.noFramesGenerated }
         return image
@@ -226,6 +245,7 @@ enum VideoProcessingService {
         var didHandleFullResolutionFrame = false
         do {
             let duration = try await asset.load(.duration)
+            guard duration.seconds.isFinite, duration.seconds > 0 else { throw VideoProcessingError.unreadableVideo }
             let seconds = max(duration.seconds, 0.1)
             if fullResolutionFrameHandler == nil {
                 generator.maximumSize = maxSize
@@ -254,8 +274,8 @@ enum VideoProcessingService {
                         timestamp: timestamps[index]
                     )
                     if let fullResolutionFrameHandler {
-                        try await fullResolutionFrameHandler(index, fullResolutionFrame)
                         didHandleFullResolutionFrame = true
+                        try await fullResolutionFrameHandler(index, fullResolutionFrame)
                         thumbnails[index] = ThumbnailFrame(
                             image: resizedImage(fullResolutionFrame.image, maximumSize: maxSize),
                             timestamp: fullResolutionFrame.timestamp
@@ -277,6 +297,7 @@ enum VideoProcessingService {
             return generated
         } catch {
             generator.cancelAllCGImageGeneration()
+            try Task.checkCancellation()
             if error is CancellationError {
                 throw error
             }
@@ -314,7 +335,7 @@ enum VideoProcessingService {
     }
 
     private static func prefersFFmpeg(for url: URL) -> Bool {
-        ffmpegPreferredExtensions.contains(url.pathExtension.lowercased())
+        ffmpegPreferredExtensions.contains(url.pathExtension.lowercased()) || FrameExtraction.isElementaryM4V(url)
     }
 
     private static func loadRenderMetadataWithFFmpeg(for url: URL) async throws -> VideoRenderMetadata {
@@ -351,7 +372,7 @@ enum VideoProcessingService {
         if duration <= 0 {
             duration = try await measuredElementaryStreamDuration(for: url)
         }
-        guard duration > 0 else {
+        guard duration.isFinite, duration > 0, duration < Double(Int64.max) / 1e9 else {
             throw VideoProcessingError.unreadableVideo
         }
 
@@ -375,17 +396,8 @@ enum VideoProcessingService {
     }
 
     private static func measuredElementaryStreamDuration(for url: URL) async throws -> TimeInterval {
-        let data = try await runTool("ffprobe", arguments: [
-            "-v", "error",
-            "-count_frames",
-            "-select_streams", "v:0",
-            "-show_entries", "stream=nb_read_frames,avg_frame_rate",
-            "-of", "json",
-            url.path
-        ])
-        let response = try JSONDecoder().decode(FFprobeFrameCountResponse.self, from: data)
-        guard let stream = response.streams.first else { return 0 }
-        return estimatedDuration(frameCount: stream.frameCount, frameRate: stream.averageFrameRate)
+        let data = try await runTool("ffprobe", arguments: FrameExtraction.countArguments + [url.path], timeout: 600)
+        return try FrameExtraction.countedDuration(data)
     }
 
     private static func estimatedDuration(frameCount: String?, frameRate: String?) -> TimeInterval {
@@ -422,92 +434,53 @@ enum VideoProcessingService {
             duration = try await loadRenderMetadataWithFFmpeg(for: url).duration
         }
         let timestamps = frameTimes(duration: max(duration, 0.1), count: count)
-        let tempDirectory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: tempDirectory, withIntermediateDirectories: true)
-        defer {
-            try? FileManager.default.removeItem(at: tempDirectory)
-        }
-
-        let ffmpegScaleArguments: [String]
-        if fullResolutionFrameHandler == nil {
-            let width = Int(maxSize.width.rounded())
-            let height = Int(maxSize.height.rounded())
-            ffmpegScaleArguments = [
-                "-vf", "scale=w=\(width):h=\(height):force_original_aspect_ratio=decrease"
-            ]
-        } else {
-            ffmpegScaleArguments = []
-        }
-
-        let indexedFrames = try await withThrowingTaskGroup(
-            of: IndexedThumbnailFrame.self,
-            returning: [IndexedThumbnailFrame].self
-        ) { group in
-            for (index, timestamp) in timestamps.enumerated() {
-                group.addTask {
-                    try Task.checkCancellation()
-                    let outputURL = tempDirectory.appendingPathComponent("thumb-\(index).bmp")
-
-                    await ffmpegFrameLimiter.acquire()
-                    do {
-                        try Task.checkCancellation()
-                        _ = try await runTool("ffmpeg", arguments: [
-                            "-y",
-                            "-loglevel", "error",
-                            "-nostdin",
-                            "-ss", String(
-                                format: "%.3f",
-                                locale: Locale(identifier: "en_US_POSIX"),
-                                timestamp
-                            ),
-                            "-i", url.path,
-                            "-frames:v", "1"
-                        ] + ffmpegScaleArguments + [
-                            "-c:v", "bmp",
-                            outputURL.path
-                        ])
-                        await ffmpegFrameLimiter.release()
-                    } catch {
-                        await ffmpegFrameLimiter.release()
-                        throw error
-                    }
-
-                    let frame: ThumbnailFrame?
-                    if let image = NSImage(contentsOf: outputURL) {
-                        let fullResolutionFrame = ThumbnailFrame(image: image, timestamp: timestamp)
-                        if let fullResolutionFrameHandler {
-                            try await fullResolutionFrameHandler(index, fullResolutionFrame)
-                            frame = ThumbnailFrame(
-                                image: resizedImage(image, maximumSize: maxSize),
-                                timestamp: timestamp
-                            )
-                        } else {
-                            frame = fullResolutionFrame
-                        }
-                    } else {
-                        frame = nil
-                    }
-                    return IndexedThumbnailFrame(index: index, frame: frame)
+        let linear = FrameExtraction.isElementaryM4V(url)
+        let filter = fullResolutionFrameHandler == nil && maxSize.width > 0 && maxSize.height > 0
+            ? "scale=w=\(Int(maxSize.width.rounded())):h=\(Int(maxSize.height.rounded())):force_original_aspect_ratio=decrease"
+            : nil
+        if let filter, let args = FrameExtraction.batch(
+            url: url, times: timestamps, filter: filter, size: maxSize, linear: linear
+        ) {
+            let data = try await limitedFrameData(args, timeout: linear ? 600 : 120)
+            if let images = FrameExtraction.splitBMPs(data, count: timestamps.count) {
+                return try zip(images, timestamps).map { bytes, time in
+                    guard let image = NSImage(data: bytes) else { throw VideoProcessingError.noFramesGenerated }
+                    return ThumbnailFrame(image: image, timestamp: time)
                 }
             }
+        }
 
-            var generated: [IndexedThumbnailFrame] = []
-            generated.reserveCapacity(timestamps.count)
-            for try await frame in group {
-                generated.append(frame)
+        // Sparse samples still benefit from indexed seeks. Keep full-size frames
+        // inside the permit until the optional writer has consumed them.
+        let frames = try await withThrowingTaskGroup(of: IndexedThumbnailFrame.self) { group in
+            for (index, time) in timestamps.enumerated() {
+                group.addTask {
+                    try await ffmpegFrameLimiter.withPermit {
+                        let args = FrameExtraction.single(url: url, time: time, filter: filter, linear: linear)
+                        let data = try await runTool("ffmpeg", arguments: args, timeout: linear ? 600 : 120)
+                        guard let image = NSImage(data: data) else {
+                            return IndexedThumbnailFrame(index: index, frame: nil)
+                        }
+                        if let fullResolutionFrameHandler {
+                            try await fullResolutionFrameHandler(index, ThumbnailFrame(image: image, timestamp: time))
+                        }
+                        let preview = fullResolutionFrameHandler == nil ? image : resizedImage(image, maximumSize: maxSize)
+                        return IndexedThumbnailFrame(index: index, frame: ThumbnailFrame(image: preview, timestamp: time))
+                    }
+                }
             }
-            return generated
+            var ordered = [ThumbnailFrame?](repeating: nil, count: timestamps.count)
+            for try await result in group { ordered[result.index] = result.frame }
+            return ordered.compactMap { $0 }
         }
+        guard !frames.isEmpty else { throw VideoProcessingError.noFramesGenerated }
+        return frames
+    }
 
-        let thumbnails = indexedFrames
-            .sorted { $0.index < $1.index }
-            .compactMap(\.frame)
-
-        guard !thumbnails.isEmpty else {
-            throw VideoProcessingError.noFramesGenerated
+    private static func limitedFrameData(_ arguments: [String], timeout: TimeInterval) async throws -> Data {
+        try await ffmpegFrameLimiter.withPermit {
+            try await runTool("ffmpeg", arguments: arguments, timeout: timeout)
         }
-
-        return thumbnails
     }
 
     private static func resizedImage(_ image: NSImage, maximumSize: CGSize) -> NSImage {
@@ -544,53 +517,22 @@ enum VideoProcessingService {
     }
 
     @discardableResult
-    static func runTool(_ launchPath: String, arguments: [String]) async throws -> Data {
-        let captureDirectory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("ThumbnailGridStudio-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: captureDirectory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: captureDirectory) }
-
-        let outputURL = captureDirectory.appendingPathComponent("stdout")
-        let errorURL = captureDirectory.appendingPathComponent("stderr")
-        _ = FileManager.default.createFile(atPath: outputURL.path, contents: nil)
-        _ = FileManager.default.createFile(atPath: errorURL.path, contents: nil)
-        let outputHandle = try FileHandle(forWritingTo: outputURL)
-        let errorHandle = try FileHandle(forWritingTo: errorURL)
-        defer {
-            try? outputHandle.close()
-            try? errorHandle.close()
+    static func runTool(_ launchPath: String, arguments: [String], timeout: TimeInterval = 120) async throws -> Data {
+        let tool = MediaProcess(executable: try resolvedToolURL(named: launchPath), arguments: arguments, timeout: timeout)
+        let result: MediaProcess.Output
+        do {
+            result = try await tool.run()
+        } catch MediaProcess.Failure.timedOut {
+            throw NSError(domain: "ThumbnailGridStudio.FFmpeg", code: NSURLErrorTimedOut, userInfo: [
+                NSLocalizedDescriptionKey: Localization.app.format("cli.error.timeout", Int32(timeout), launchPath)
+            ])
         }
-
-        let process = Process()
-        process.executableURL = try resolvedToolURL(named: launchPath)
-        process.arguments = arguments
-        process.standardOutput = outputHandle
-        process.standardError = errorHandle
-
-        let runner = AsyncProcess(process: process)
-        let terminationStatus = try await withTaskCancellationHandler {
-            try await runner.run()
-        } onCancel: {
-            runner.cancel()
+        guard result.status == 0 else {
+            throw NSError(domain: "ThumbnailGridStudio.FFmpeg", code: Int(result.status), userInfo: [
+                NSLocalizedDescriptionKey: result.diagnostics.isEmpty ? AppStrings.unreadableVideo : result.diagnostics
+            ])
         }
-        try Task.checkCancellation()
-
-        try outputHandle.close()
-        try errorHandle.close()
-        let outputData = try Data(contentsOf: outputURL)
-        let errorData = try Data(contentsOf: errorURL)
-
-        guard terminationStatus == 0 else {
-            throw NSError(
-                domain: "ThumbnailGridStudio.FFmpeg",
-                code: Int(terminationStatus),
-                userInfo: [
-                    NSLocalizedDescriptionKey: String(data: errorData, encoding: .utf8) ?? AppStrings.unreadableVideo
-                ]
-            )
-        }
-
-        return outputData
+        return result.data
     }
 
     private static func resolvedToolURL(named toolName: String) throws -> URL {
@@ -691,88 +633,35 @@ private struct IndexedThumbnailFrame: @unchecked Sendable {
 
 private actor AsyncSemaphore {
     private var availablePermits: Int
-    private var waiters: [CheckedContinuation<Void, Never>] = []
+    private var waiters: [(UUID, CheckedContinuation<Void, Error>)] = []
 
     init(limit: Int) {
         availablePermits = max(limit, 1)
     }
 
-    func acquire() async {
+    func withPermit<T: Sendable>(_ operation: @Sendable () async throws -> T) async throws -> T {
+        try Task.checkCancellation()
         if availablePermits > 0 {
             availablePermits -= 1
-            return
-        }
-
-        await withCheckedContinuation { continuation in
-            waiters.append(continuation)
-        }
-    }
-
-    func release() {
-        if waiters.isEmpty {
-            availablePermits += 1
         } else {
-            waiters.removeFirst().resume()
-        }
-    }
-}
-
-private final class AsyncProcess: @unchecked Sendable {
-    private let process: Process
-    private let lock = NSLock()
-    private var continuation: CheckedContinuation<Int32, Never>?
-    private var completedStatus: Int32?
-    private var isCancelled = false
-
-    init(process: Process) {
-        self.process = process
-    }
-
-    func run() async throws -> Int32 {
-        process.terminationHandler = { [weak self] process in
-            self?.didTerminate(with: process.terminationStatus)
-        }
-
-        let shouldStart = lock.withLock { !isCancelled }
-        guard shouldStart else { throw CancellationError() }
-
-        try process.run()
-
-        let shouldTerminate = lock.withLock { isCancelled }
-        if shouldTerminate, process.isRunning {
-            process.terminate()
-        }
-
-        return await withCheckedContinuation { continuation in
-            lock.lock()
-            if let completedStatus {
-                lock.unlock()
-                continuation.resume(returning: completedStatus)
-            } else {
-                self.continuation = continuation
-                lock.unlock()
+            let id = UUID()
+            try await withTaskCancellationHandler {
+                try await withCheckedThrowingContinuation { waiters.append((id, $0)) }
+            } onCancel: {
+                Task { await self.cancel(id) }
             }
         }
-    }
-
-    func cancel() {
-        lock.lock()
-        isCancelled = true
-        let shouldTerminate = process.isRunning
-        lock.unlock()
-
-        if shouldTerminate {
-            process.terminate()
+        defer {
+            if waiters.isEmpty { availablePermits += 1 }
+            else { waiters.removeFirst().1.resume() }
         }
+        try Task.checkCancellation()
+        return try await operation()
     }
 
-    private func didTerminate(with status: Int32) {
-        lock.lock()
-        completedStatus = status
-        let continuation = continuation
-        self.continuation = nil
-        lock.unlock()
-        continuation?.resume(returning: status)
+    private func cancel(_ id: UUID) {
+        guard let index = waiters.firstIndex(where: { $0.0 == id }) else { return }
+        waiters.remove(at: index).1.resume(throwing: CancellationError())
     }
 }
 
@@ -819,20 +708,6 @@ private struct FFprobeResponse: Decodable {
 
     let streams: [Stream]
     let format: Format?
-}
-
-private struct FFprobeFrameCountResponse: Decodable {
-    struct Stream: Decodable {
-        let frameCount: String?
-        let averageFrameRate: String?
-
-        enum CodingKeys: String, CodingKey {
-            case frameCount = "nb_read_frames"
-            case averageFrameRate = "avg_frame_rate"
-        }
-    }
-
-    let streams: [Stream]
 }
 
 private extension CGSize {

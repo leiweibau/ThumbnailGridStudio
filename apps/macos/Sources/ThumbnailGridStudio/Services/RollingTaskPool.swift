@@ -1,6 +1,29 @@
 import Foundation
 
 enum RollingTaskPool {
+    // Export results are delivered once, without retaining every image until the batch ends.
+    static func forEach<Input: Sendable, Output: Sendable>(
+        _ inputs: [Input],
+        maxConcurrent: Int,
+        onComplete: @escaping @Sendable (Output) async -> Void,
+        operation: @escaping @Sendable (Input) async -> Output
+    ) async {
+        await withTaskGroup(of: Output.self) { group in
+            var iterator = inputs.makeIterator()
+            for _ in 0..<min(inputs.count, max(1, maxConcurrent)) {
+                if let input = iterator.next() {
+                    _ = group.addTaskUnlessCancelled { await operation(input) }
+                }
+            }
+            for await result in group {
+                await onComplete(result)
+                if let input = iterator.next() {
+                    _ = group.addTaskUnlessCancelled { await operation(input) }
+                }
+            }
+        }
+    }
+
     static func map<Input: Sendable, Output: Sendable>(
         _ inputs: [Input],
         maxConcurrent: Int,

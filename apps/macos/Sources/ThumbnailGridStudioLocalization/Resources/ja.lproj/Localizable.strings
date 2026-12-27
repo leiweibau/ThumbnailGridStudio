@@ -1,3 +1,4 @@
+"error.sheet_too_large" = "画像が大きすぎます。サムネイルのサイズ、グリッドの大きさ、または間隔を小さくしてください。";
 "export.jpeg" = "JPEG";
 "export.png" = "PNG";
 

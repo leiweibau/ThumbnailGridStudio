@@ -58,6 +58,37 @@ final class DemoBenchmarkTests: XCTestCase {
         }
     }
 
+    @MainActor
+    func testFullDemoExport() async throws {
+        let videos = try demoVideos()
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = AppSettings(defaults: defaults)
+        settings.rows = 4
+        settings.columns = 4
+        settings.exportFormat = .jpg
+        settings.exportSeparateThumbnails = false
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appendingPathComponent(suite)
+        defer { try? files.removeItem(at: root) }
+        for limit in [1, 2, 3] {
+            let directory = root.appendingPathComponent(String(limit))
+            try files.createDirectory(at: directory, withIntermediateDirectories: true)
+            settings.renderConcurrency = limit
+            let model = AppViewModel(settings: settings)
+            let start = ContinuousClock.now
+            await model.addVideos(from: videos)
+            await model.renderAndExportAll(to: directory)
+            print("Full export concurrency=\(limit): \(start.duration(to: .now))")
+            XCTAssertEqual(try files.contentsOfDirectory(atPath: directory.path).count, videos.count)
+            for item in model.videos {
+                guard case .exported(let url) = item.status else { return XCTFail(item.status.label) }
+                XCTAssertGreaterThan(try Data(contentsOf: url).count, 0)
+            }
+        }
+    }
+
     func testDemoVideoThroughput() async throws {
         let videos = try demoVideos()
 

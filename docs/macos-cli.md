@@ -22,6 +22,12 @@ help in Simplified Chinese.
 
 ## Parameters
 
+The CLI checks all output names before rendering. If a target already exists or
+two inputs resolve to the same output name, the command fails without overwriting
+files. Use a fresh output directory or rename the inputs. A grid may contain up
+to 100 images. The final sheet, including headers and spacing, must fit within
+32 million pixels and 16,384 pixels per side.
+
 - `--h`, `-h`, `--help`  
   Show help output.
 

@@ -101,9 +101,9 @@ final class AppSettings: ObservableObject {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        self.columns = defaults.object(forKey: Keys.columns) as? Int ?? 4
-        self.rows = defaults.object(forKey: Keys.rows) as? Int ?? 4
-        self.renderConcurrency = defaults.object(forKey: Keys.renderConcurrency) as? Int ?? Self.defaultRenderConcurrency
+        self.columns = min(10, max(1, defaults.object(forKey: Keys.columns) as? Int ?? 4))
+        self.rows = min(10, max(1, defaults.object(forKey: Keys.rows) as? Int ?? 4))
+        self.renderConcurrency = min(8, max(1, defaults.object(forKey: Keys.renderConcurrency) as? Int ?? Self.defaultRenderConcurrency))
         self.thumbnailSpacingText = defaults.string(forKey: Keys.thumbnailSpacingText) ?? "\(Int(Self.defaultThumbnailSpacing))"
         self.thumbnailWidthText = defaults.string(forKey: Keys.thumbnailWidthText) ?? "\(Int(Self.defaultThumbnailWidth))"
         self.thumbnailHeightText = defaults.string(forKey: Keys.thumbnailHeightText) ?? "\(Int(Self.defaultThumbnailHeight))"
@@ -285,19 +285,19 @@ final class AppSettings: ObservableObject {
     }
 
     private func resolvedFontSize(from text: String, defaultValue: CGFloat) -> CGFloat {
-        parsedPositiveCGFloat(from: text) ?? defaultValue
+        min(256, parsedPositiveCGFloat(from: text) ?? defaultValue)
     }
 
     private func parsedPositiveCGFloat(from text: String) -> CGFloat? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, let value = Double(trimmed), value > 0 else { return nil }
-        return CGFloat(value)
+        guard !trimmed.isEmpty, let value = Double(trimmed), value.isFinite, value >= 1 else { return nil }
+        return min(65536, CGFloat(value))
     }
 
     private func parsedPositiveDouble(from text: String) -> Double? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, let value = Double(trimmed), value > 0 else { return nil }
-        return value
+        guard !trimmed.isEmpty, let value = Double(trimmed), value.isFinite, value >= 0 else { return nil }
+        return min(65536, value)
     }
 
     private func resolvedAspectRatio(for resolution: CGSize) -> CGFloat {

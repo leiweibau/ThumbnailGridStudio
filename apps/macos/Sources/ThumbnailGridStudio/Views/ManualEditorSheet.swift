@@ -15,7 +15,20 @@ final class ManualEditorPreviews: ObservableObject {
         images = images.filter { active.contains($0.key) }
     }
 
-    func load(url: URL, time: TimeInterval) async {
+    func loadMissing(url: URL, times: [TimeInterval?]) async {
+        retain(times)
+        var seen = Set<TimeInterval>()
+        let missing = times.compactMap { $0 }.filter { images[$0] == nil && seen.insert($0).inserted }
+        await withTaskGroup(of: Void.self) { group in
+            for (index, time) in missing.enumerated() {
+                if index >= 2 { await group.next() }
+                guard !Task.isCancelled else { break }
+                group.addTask { await self.load(url: url, time: time) }
+            }
+        }
+    }
+
+    private func load(url: URL, time: TimeInterval) async {
         do {
             let result = try await VideoProcessingService.generateThumbnails(
                 for: url, timestamps: [time], maxSize: CGSize(width: 320, height: 320)
@@ -57,7 +70,6 @@ struct ManualEditorSheet: View {
     let clear: (Int) -> Void
 
     var body: some View {
-        let next = draft.timestamps.compactMap { $0 }.first { previews.images[$0] == nil }
         GeometryReader { geometry in
             let width = max(1, geometry.size.width - 24)
             let size = settings.resolvedThumbnailSize(for: item.resolution)
@@ -89,10 +101,8 @@ struct ManualEditorSheet: View {
         }
         .background(settings.backgroundColor)
         .clipShape(RoundedRectangle(cornerRadius: 8))
-        .onChange(of: draft.timestamps) { previews.retain($0) }
-        // Advancing the cache starts the next request. Removal or dismissal cancels it.
-        .task(id: next) {
-            if let next { await previews.load(url: item.url, time: next) }
+        .task(id: draft.timestamps) {
+            await previews.loadMissing(url: item.url, times: draft.timestamps)
         }
     }
 

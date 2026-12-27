@@ -1,4 +1,5 @@
 import AppKit
+import MediaSupport
 import Foundation
 import ThumbnailGridStudioLocalization
 
@@ -46,6 +47,16 @@ enum ContactSheetRenderer {
         return NSImage(contentsOf: url)
     }()
 
+    static func canvasSize(for options: ContactSheetRenderOptions, audioCount: Int) -> CGSize {
+        let header = calculatedHeaderHeight(
+            for: options, audioCodecLineCount: options.metadataVisibility.showAudioCodec ? max(audioCount, 1) : 0
+        )
+        return CGSize(
+            width: 56 + CGFloat(options.columns) * options.thumbnailSize.width + CGFloat(options.columns - 1) * options.spacing,
+            height: 56 + header + CGFloat(options.rows) * options.thumbnailSize.height + CGFloat(options.rows - 1) * options.spacing
+        )
+    }
+
     static func render(
         title: String,
         durationText: String,
@@ -57,34 +68,17 @@ enum ContactSheetRenderer {
         thumbnails: [ThumbnailFrame],
         options: ContactSheetRenderOptions,
         previewLimit: CGFloat? = nil
-    ) -> NSImage {
+    ) throws -> NSImage {
         let horizontalPadding: CGFloat = 28
         let verticalPadding: CGFloat = 28
-        let headerHeight = calculatedHeaderHeight(
-            for: options,
-            audioCodecLineCount: options.metadataVisibility.showAudioCodec ? max(audioCodecTexts.count, 1) : 0
-        )
-        let gridWidth =
-            CGFloat(options.columns) * options.thumbnailSize.width +
-            CGFloat(max(options.columns - 1, 0)) * options.spacing
-        let gridHeight =
-            CGFloat(options.rows) * options.thumbnailSize.height +
-            CGFloat(max(options.rows - 1, 0)) * options.spacing
-
-        let canvasSize = CGSize(
-            width: horizontalPadding * 2 + gridWidth,
-            height: verticalPadding * 2 + headerHeight + gridHeight
-        )
-
+        let canvasSize = Self.canvasSize(for: options, audioCount: audioCodecTexts.count)
         let bounds = CGRect(origin: .zero, size: canvasSize)
         let localization = Localization.app
         let direction = ContactSheetDirection(isRightToLeft: localization.isRightToLeft)
         let paragraphStyle = direction.textStyle()
         // Draw the same layout at a bounded scale for the main window, even for large exports.
         let scale = previewLimit.map { min(1, $0 / max(canvasSize.width, canvasSize.height)) } ?? 1
-        let image = NSImage(size: CGSize(width: canvasSize.width * scale, height: canvasSize.height * scale))
-        image.lockFocus()
-        if scale < 1 { NSGraphicsContext.current?.cgContext.scaleBy(x: scale, y: scale) }
+        let canvas = try SheetCanvas(size: canvasSize, scale: scale)
 
         options.backgroundColor.setFill()
         NSBezierPath(rect: NSRect(origin: .zero, size: canvasSize)).fill()
@@ -281,8 +275,7 @@ enum ContactSheetRenderer {
             }
         }
 
-        image.unlockFocus()
-        return image
+        return try canvas.finish()
     }
 
     @MainActor
@@ -296,14 +289,17 @@ enum ContactSheetRenderer {
         audioCodecTexts: [String],
         options: ContactSheetRenderOptions
     ) -> NSImage {
+        let size = options.thumbnailSize
+        let scale = min(1, 320 / max(size.width, size.height))
+        let tile = placeholderThumbnail(size: CGSize(width: max(1, size.width * scale), height: max(1, size.height * scale)))
         let placeholderThumbnails = (0..<(options.columns * options.rows)).map { index in
             ThumbnailFrame(
-                image: placeholderThumbnail(index: index, size: options.thumbnailSize),
+                image: tile,
                 timestamp: Double(index) * 10
             )
         }
 
-        return render(
+        return (try? render(
             title: title,
             durationText: durationText,
             resolutionText: resolutionText,
@@ -312,8 +308,9 @@ enum ContactSheetRenderer {
             videoCodecText: videoCodecText,
             audioCodecTexts: audioCodecTexts,
             thumbnails: placeholderThumbnails,
-            options: options
-        )
+            options: options,
+            previewLimit: SheetCanvas.previewLimit
+        )) ?? tile
     }
 
     private static func drawThumbnail(
@@ -465,7 +462,7 @@ enum ContactSheetRenderer {
     }
 
     @MainActor
-    private static func placeholderThumbnail(index _: Int, size: CGSize) -> NSImage {
+    private static func placeholderThumbnail(size: CGSize) -> NSImage {
         let image = NSImage(size: size)
         image.lockFocus()
 

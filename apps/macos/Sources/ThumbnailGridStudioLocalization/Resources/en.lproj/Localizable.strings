@@ -1,3 +1,4 @@
+"error.sheet_too_large" = "Image too large. Reduce the thumbnail size, grid size or spacing.";
 "export.jpeg" = "JPEG";
 "export.png" = "PNG";
 

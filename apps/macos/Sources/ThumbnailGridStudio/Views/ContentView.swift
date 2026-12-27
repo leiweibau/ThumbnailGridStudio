@@ -51,19 +51,19 @@ struct ContentView: View {
                     Divider()
 
                     HStack(spacing: 10) {
-                        SidebarIconButton(systemImage: "plus", helpText: AppStrings.addVideosHelp) {
+                        SidebarIconButton(systemImage: "plus", helpText: AppStrings.addVideosHelp, isDisabled: viewModel.isRendering) {
                             viewModel.chooseVideos()
                         }
 
                         SidebarIconButton(
                             systemImage: "trash",
                             helpText: AppStrings.removeSelectionHelp,
-                            isDisabled: viewModel.selectedVideo == nil || viewModel.isEditing
+                            isDisabled: viewModel.selectedVideo == nil || viewModel.isEditing || viewModel.isRendering
                         ) {
                             viewModel.removeSelected()
                         }
 
-                        SidebarIconButton(systemImage: "gearshape", helpText: AppStrings.settingsHelp) {
+                        SidebarIconButton(systemImage: "gearshape", helpText: AppStrings.settingsHelp, isDisabled: viewModel.isRendering) {
                             viewModel.isShowingSettings = true
                         }
                     }
@@ -157,15 +157,24 @@ struct ContentView: View {
         }
     }
 
+    @ViewBuilder
     private var renderToolbarButton: some View {
-        toolbarButton(
-            title: AppStrings.renderLabel,
-            systemImage: "play.fill",
-            tint: .green,
-            helpText: AppStrings.startHelp
-        ) {
-            Task {
-                await viewModel.startRendering()
+        if viewModel.isRendering {
+            Button(action: viewModel.cancelExport) {
+                Label(AppStrings.manualCancel, systemImage: "stop.fill")
+                    .foregroundStyle(.red)
+            }
+            .help(AppStrings.manualCancel)
+        } else {
+            toolbarButton(
+                title: AppStrings.renderLabel,
+                systemImage: "play.fill",
+                tint: .green,
+                helpText: AppStrings.startHelp
+            ) {
+                Task {
+                    await viewModel.startRendering()
+                }
             }
         }
     }
@@ -186,7 +195,7 @@ struct ContentView: View {
             }
         }
         .help(helpText)
-        .disabled(viewModel.videos.isEmpty || viewModel.isRendering || viewModel.isExporting || viewModel.isEditing)
+        .disabled(viewModel.videos.isEmpty || viewModel.isRendering || viewModel.isImporting || viewModel.isEditing)
     }
 }
 

@@ -1,4 +1,7 @@
 import AppKit
+import ImageIO
+import MediaSupport
+import ThumbnailGridStudioLocalization
 import Foundation
 import SwiftUI
 import UniformTypeIdentifiers
@@ -16,6 +19,8 @@ final class AppViewModel: ObservableObject {
     @Published var isExporting = false
     @Published var isRendering = false
     @Published var isImporting = false
+    private var activeImports = 0
+    private var importingURLs = Set<URL>()
     @Published var importCompletedCount = 0
     @Published var importTotalCount = 0
     @Published var isShowingSettings = false
@@ -30,6 +35,8 @@ final class AppViewModel: ObservableObject {
 
     private var cachedPlaceholderPreviewKey: String?
     private var cachedPlaceholderPreviewImage: NSImage?
+    private var previewOrder: [UUID] = []
+    private var exportTask: Task<Void, Never>?
     private var updateWindowController: UpdateWindowController?
     @Published private var manualEditor: ManualWindowController?
 
@@ -102,9 +109,10 @@ final class AppViewModel: ObservableObject {
     }
 
     func removeSelected() {
-        guard !isEditing, let selectedVideoID,
+        guard !isEditing, !isRendering, let selectedVideoID,
               let selectedIndex = videos.firstIndex(where: { $0.id == selectedVideoID }) else { return }
 
+        previewOrder.removeAll { $0 == selectedVideoID }
         videos.remove(at: selectedIndex)
 
         if videos.indices.contains(selectedIndex) {
@@ -115,27 +123,31 @@ final class AppViewModel: ObservableObject {
     }
 
     func clearAll() {
-        guard !isEditing else { return }
+        guard !isEditing, !isRendering, !isImporting else { return }
         videos.removeAll()
+        previewOrder.removeAll()
         selectedVideoID = nil
     }
 
     func addVideos(from urls: [URL]) async {
-        let candidateURLs = resolvedCandidateInputURLs(from: urls)
-        let existingURLs = Set(videos.map(\.url))
-        let newURLs = candidateURLs.filter { !existingURLs.contains($0) }
-
-        guard !newURLs.isEmpty else { return }
-
+        guard !isRendering else { return }
+        activeImports += 1
         isImporting = true
-        importCompletedCount = 0
-        importTotalCount = newURLs.count
-        await Task.yield()
         defer {
-            isImporting = false
-            importCompletedCount = 0
-            importTotalCount = 0
+            activeImports -= 1
+            if activeImports == 0 {
+                isImporting = false
+                importCompletedCount = 0
+                importTotalCount = 0
+            }
         }
+
+        let candidateURLs = await Self.resolvedCandidateInputURLs(from: urls)
+        let existingURLs = Set(videos.map(\.url))
+        let newURLs = candidateURLs.filter { !existingURLs.contains($0) && importingURLs.insert($0).inserted }
+        guard !newURLs.isEmpty else { return }
+        defer { importingURLs.subtract(newURLs) }
+        importTotalCount += newURLs.count
 
         let importJobs = newURLs.enumerated().map {
             ImportJobInput(index: $0.offset, url: $0.element)
@@ -161,6 +173,7 @@ final class AppViewModel: ObservableObject {
         )
 
         var failedURLs: [URL] = []
+        var imported: [VideoItem] = []
 
         for loadedItem in loadedItems {
             let index = loadedItem.index
@@ -176,19 +189,21 @@ final class AppViewModel: ObservableObject {
                     videoCodec: metadata.videoCodec,
                     audioCodecs: metadata.audioCodecs
                 )
-                videos.append(item)
-                selectedVideoID = selectedVideoID ?? item.id
+                imported.append(item)
             case .failure:
                 failedURLs.append(newURLs[index])
             }
         }
 
+        videos.append(contentsOf: imported)
+        if selectedVideoID == nil { selectedVideoID = imported.first?.id }
         if !failedURLs.isEmpty {
             lastError = unsupportedImportMessage(for: failedURLs)
         }
     }
 
     func handleDrop(providers: [NSItemProvider]) -> Bool {
+        guard !isRendering else { return false }
         let matchingProviders = providers.filter { provider in
             supportedDropTypeIdentifiers.contains { provider.hasItemConformingToTypeIdentifier($0) }
         }
@@ -207,7 +222,7 @@ final class AppViewModel: ObservableObject {
     }
 
     func startRendering() async {
-        guard !videos.isEmpty, !isEditing, !isRendering else { return }
+        guard !videos.isEmpty, !isEditing, !isRendering, !isImporting else { return }
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
@@ -216,6 +231,10 @@ final class AppViewModel: ObservableObject {
 
         guard panel.runModal() == .OK, let directory = panel.url else { return }
         await renderAndExportAll(to: directory)
+    }
+
+    func cancelExport() {
+        exportTask?.cancel()
     }
 
     func checkForUpdates() async {
@@ -238,6 +257,7 @@ final class AppViewModel: ObservableObject {
     }
 
     func invalidatePreviews() {
+        previewOrder.removeAll()
         cachedPlaceholderPreviewKey = nil
         cachedPlaceholderPreviewImage = nil
 
@@ -316,11 +336,39 @@ final class AppViewModel: ObservableObject {
         return image
     }
 
+    // At most twelve 1600px images. Evicted exports can be reloaded without decoding the movie.
+    private func cachePreview(_ image: NSImage, for item: VideoItem) {
+        item.previewImage = image
+        previewOrder.removeAll { $0 == item.id }
+        previewOrder.append(item.id)
+        if previewOrder.count > 12,
+           let index = previewOrder.firstIndex(where: { $0 != selectedVideoID }) {
+            let expired = previewOrder.remove(at: index)
+            videos.first { $0.id == expired }?.previewImage = nil
+        }
+    }
+
+    nonisolated private static func readPreview(_ url: URL) async -> NSImage? {
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceThumbnailMaxPixelSize: Int(SheetCanvas.previewLimit)
+        ]
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        return NSImage(cgImage: image, size: .zero)
+    }
+
     func prepareManualPreview(for item: VideoItem) async {
-        guard let grid = item.manualGrid, item.previewImage == nil, !isRendering else { return }
+        guard item.previewImage == nil, !isRendering else { return }
+        let revision = item.previewRevision
+        if case .exported(let url) = item.status, let image = await Self.readPreview(url) {
+            guard !Task.isCancelled, !isRendering, item.previewRevision == revision else { return }
+            cachePreview(image, for: item)
+            return
+        }
+        guard let grid = item.manualGrid else { return }
         let configuration = RenderConfiguration(settings: settings)
         let input = RenderJobInput(item)
-        let revision = item.previewRevision
         let cached = item.pendingPreviews
         item.pendingPreviews = []
         do {
@@ -328,7 +376,7 @@ final class AppViewModel: ObservableObject {
                 input: input, configuration: configuration, grid: grid, cached: cached
             )
             guard !Task.isCancelled, !isRendering, item.previewRevision == revision else { return }
-            item.previewImage = image
+            cachePreview(image, for: item)
         } catch {
             guard !Task.isCancelled, !isRendering, item.previewRevision == revision else { return }
             item.status = .failed(AppStrings.manualPreviewFailed)
@@ -348,7 +396,7 @@ final class AppViewModel: ObservableObject {
             )
         }
         try Task.checkCancellation()
-        return ContactSheetRenderer.render(
+        return try ContactSheetRenderer.render(
             title: input.fileName,
             durationText: formatDuration(input.duration),
             resolutionText: formatResolution(input.resolution),
@@ -358,34 +406,64 @@ final class AppViewModel: ObservableObject {
             audioCodecTexts: formatAudioCodecs(input.audioCodecs),
             thumbnails: frames,
             options: configuration.renderOptions(for: input.resolution, grid: grid),
-            previewLimit: 1600
+            previewLimit: SheetCanvas.previewLimit
         )
     }
 
     func renderAndExportAll(to directory: URL) async {
-        guard !isEditing, !isRendering else { return }
+        guard !isEditing, !isRendering, !isImporting else { return }
         isRendering = true
         isExporting = true
         defer {
             isRendering = false
             isExporting = false
+            for item in videos where item.status == .generating { item.status = .idle }
         }
 
         let configuration = RenderConfiguration(settings: settings)
-        let inputs = videos.map { RenderJobInput($0) }
+        var targets = ExportTargets()
+        var inputs: [RenderJobInput] = []
         let revisions = Dictionary(uniqueKeysWithValues: videos.map { ($0.id, $0.previewRevision) })
 
         for item in videos {
+            let sheet = Self.outputFileName(fileName: item.fileName, exportFormat: configuration.exportFormat)
+            let folder = configuration.exportSeparateThumbnails ? item.url.deletingPathExtension().lastPathComponent : nil
+            guard targets.reserve(sheet: sheet, folder: folder) else {
+                item.status = .failed(AppStrings.exportAlreadyExists(sheet))
+                continue
+            }
+            inputs.append(RenderJobInput(item))
             item.pendingPreviews = []
             item.status = .generating
         }
 
-        _ = await RollingTaskPool.map(
+        let task = Task { await runExports(inputs, directory: directory, configuration: configuration, revisions: revisions) }
+        exportTask = task
+        await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            task.cancel()
+        }
+        exportTask = nil
+    }
+
+    private func runExports(
+        _ inputs: [RenderJobInput], directory: URL, configuration: RenderConfiguration, revisions: [UUID: Int]
+    ) async {
+        let items = Dictionary(uniqueKeysWithValues: videos.map { ($0.id, $0) })
+        let largestArea = inputs.map { input -> CGFloat in
+            let size = configuration.resolvedThumbnailSize(for: input.resolution)
+            let count = input.manualGrid?.timestamps.count ?? configuration.columns * configuration.rows
+            return size.width * size.height * CGFloat(count)
+        }.max() ?? 0
+        // Avoid multiple large canvases, frame arrays and encoders competing for memory.
+        let limit = largestArea > 12_000_000 ? 1 : (largestArea > 4_000_000 ? 2 : 8)
+        await RollingTaskPool.forEach(
             inputs,
-            maxConcurrent: max(settings.renderConcurrency, 1),
+            maxConcurrent: min(limit, settings.renderConcurrency),
             onComplete: { result in
                 await MainActor.run {
-                    guard let item = self.videos.first(where: { $0.id == result.id }) else { return }
+                    guard let item = items[result.id] else { return }
 
                     switch result.outcome {
                     case .success(let image, let metadata, let targetURL):
@@ -395,11 +473,13 @@ final class AppViewModel: ObservableObject {
                         item.videoCodec = metadata.videoCodec
                         item.audioCodecs = metadata.audioCodecs
                         if revisions[item.id] == item.previewRevision {
-                            item.previewImage = image
+                            self.cachePreview(image, for: item)
                         }
                         item.status = .exported(targetURL)
                     case .failure(let message):
                         item.status = .failed(message)
+                    case .cancelled:
+                        item.status = .idle
                     }
                 }
             },
@@ -410,21 +490,12 @@ final class AppViewModel: ObservableObject {
     }
 
     private func placeholderPreviewCacheKey(for item: VideoItem?) -> String {
-        let itemKey = item.map {
-            [
-                $0.id.uuidString,
-                $0.fileName,
-                formattedDuration(for: $0),
-                formattedResolution(for: $0),
-                formattedSize(for: $0)
-            ].joined(separator: "|")
-        } ?? "preview"
-
-        return "\(itemKey)#\(settings.renderKey)#\(appearanceCacheKey)"
+        let size = settings.resolvedThumbnailSize(for: item?.resolution ?? .zero)
+        return "\(size.width)x\(size.height)#\(settings.renderKey)#\(appearanceCacheKey)"
     }
 
     private var appearanceCacheKey: String {
-        guard let bestMatch = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) else {
+        guard let bestMatch = NSApp?.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) else {
             return "light"
         }
         return bestMatch == .darkAqua ? "dark" : "light"
@@ -809,24 +880,25 @@ final class AppViewModel: ObservableObject {
         return urls
     }
 
-    private func resolvedCandidateInputURLs(from urls: [URL]) -> [URL] {
+    nonisolated private static func resolvedCandidateInputURLs(from urls: [URL]) async -> [URL] {
         let fileManager = FileManager.default
         var resolved: [URL] = []
         var seen = Set<URL>()
 
-        for url in urls {
+        for input in urls {
+            let url = input.standardizedFileURL
             if isDirectory(url) {
                 let directChildren = (try? fileManager.contentsOfDirectory(
                     at: url,
                     includingPropertiesForKeys: [.isRegularFileKey],
                     options: [.skipsHiddenFiles]
                 )) ?? []
-                for child in directChildren where isRegularFile(child, fileManager: fileManager) {
+                for child in directChildren where isRegularFile(child) {
                     if seen.insert(child).inserted {
                         resolved.append(child)
                     }
                 }
-            } else if isRegularFile(url, fileManager: fileManager) {
+            } else if isRegularFile(url) {
                 if seen.insert(url).inserted {
                     resolved.append(url)
                 }
@@ -836,12 +908,11 @@ final class AppViewModel: ObservableObject {
         return resolved
     }
 
-    private func isDirectory(_ url: URL) -> Bool {
+    nonisolated private static func isDirectory(_ url: URL) -> Bool {
         (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
     }
 
-    private func isRegularFile(_ url: URL, fileManager: FileManager) -> Bool {
-        guard fileManager.fileExists(atPath: url.path) else { return false }
+    nonisolated private static func isRegularFile(_ url: URL) -> Bool {
         return (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) ?? false
     }
 
@@ -873,8 +944,8 @@ final class AppViewModel: ObservableObject {
         configuration: RenderConfiguration
     ) async -> RenderJobResult {
         var createdSeparateThumbnailFolder: URL?
-        var createdOutputURL: URL?
         do {
+            try Task.checkCancellation()
             var duration = input.duration
             var resolution = input.resolution
             var bitrateBitsPerSecond = input.bitrateBitsPerSecond
@@ -890,6 +961,11 @@ final class AppViewModel: ObservableObject {
                 audioCodecs = renderMetadata.audioCodecs
             }
 
+            let options = configuration.renderOptions(for: resolution, grid: input.manualGrid)
+            let canvasSize = ContactSheetRenderer.canvasSize(for: options, audioCount: audioCodecs.count)
+            guard SheetCanvas.accepts(canvasSize) else {
+                return RenderJobResult(id: input.id, outcome: .failure(Localization.app.text("error.sheet_too_large")))
+            }
             let targetURL = directory.appendingPathComponent(
                 outputFileName(fileName: input.fileName, exportFormat: configuration.exportFormat)
             )
@@ -899,7 +975,8 @@ final class AppViewModel: ObservableObject {
             if configuration.exportSeparateThumbnails {
                 let folder = separateThumbnailFolderURL(for: input.fileName, in: directory)
                 try ensurePathDoesNotExist(folder)
-                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                // Exclusive creation: cleanup must never delete another job's directory.
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
                 createdSeparateThumbnailFolder = folder
                 separateThumbnailFolder = folder
             } else {
@@ -921,7 +998,7 @@ final class AppViewModel: ObservableObject {
                 fullResolutionFrameHandler = nil
             }
 
-            let thumbnailSize = configuration.resolvedThumbnailSize(for: resolution)
+            let thumbnailSize = options.thumbnailSize
             let thumbnails: [ThumbnailFrame]
             if let grid = input.manualGrid {
                 guard grid.isComplete else { throw VideoProcessingError.noFramesGenerated }
@@ -941,7 +1018,8 @@ final class AppViewModel: ObservableObject {
                 )
             }
 
-            let image = ContactSheetRenderer.render(
+            try Task.checkCancellation()
+            let image = try ContactSheetRenderer.render(
                 title: input.fileName,
                 durationText: formatDuration(duration),
                 resolutionText: formatResolution(resolution),
@@ -950,16 +1028,17 @@ final class AppViewModel: ObservableObject {
                 videoCodecText: formatCodec(videoCodec),
                 audioCodecTexts: formatAudioCodecs(audioCodecs),
                 thumbnails: thumbnails,
-                options: configuration.renderOptions(for: resolution, grid: input.manualGrid)
+                options: options
             )
 
+            let preview = try SheetCanvas.preview(image)
+            try Task.checkCancellation()
             try writeImage(image, to: targetURL, format: configuration.exportFormat)
-            createdOutputURL = targetURL
 
             let result = RenderJobResult(
                 id: input.id,
                 outcome: .success(
-                    image: image,
+                    image: preview,
                     metadata: VideoRenderMetadata(
                         duration: duration,
                         resolution: resolution,
@@ -971,14 +1050,13 @@ final class AppViewModel: ObservableObject {
                 )
             )
             createdSeparateThumbnailFolder = nil
-            createdOutputURL = nil
             return result
         } catch {
-            if let createdOutputURL {
-                try? FileManager.default.removeItem(at: createdOutputURL)
-            }
             if let createdSeparateThumbnailFolder {
                 try? FileManager.default.removeItem(at: createdSeparateThumbnailFolder)
+            }
+            if Task.isCancelled || error is CancellationError {
+                return RenderJobResult(id: input.id, outcome: .cancelled)
             }
             return RenderJobResult(id: input.id, outcome: .failure(error.localizedDescription))
         }
@@ -1159,6 +1237,7 @@ private struct ImportJobResult: Sendable {
 private struct RenderJobResult: @unchecked Sendable {
     enum Outcome: @unchecked Sendable {
         case success(image: NSImage, metadata: VideoRenderMetadata, targetURL: URL)
+        case cancelled
         case failure(String)
     }
 
@@ -1269,8 +1348,8 @@ private struct RenderConfiguration: Sendable {
 
     private func parsedPositiveCGFloat(from text: String) -> CGFloat? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, let value = Double(trimmed), value > 0 else { return nil }
-        return CGFloat(value)
+        guard !trimmed.isEmpty, let value = Double(trimmed), value.isFinite, value >= 1 else { return nil }
+        return min(65536, CGFloat(value))
     }
 
     private func resolvedAspectRatio(for resolution: CGSize) -> CGFloat {
@@ -1293,6 +1372,10 @@ private extension NSImage {
         }
         let targetWidth = max(Int(size.width.rounded()), 1)
         let targetHeight = max(Int(size.height.rounded()), 1)
+        if sourceCGImage.width == targetWidth, sourceCGImage.height == targetHeight,
+           sourceCGImage.colorSpace?.name == CGColorSpace.sRGB {
+            return NSBitmapImageRep(cgImage: sourceCGImage)
+        }
         guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) else {
             return bitmapRepresentation()
         }
